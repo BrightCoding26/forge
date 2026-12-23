@@ -886,10 +886,44 @@ public class ChangeZoneAi extends SpellAbilityAi {
         }
 
         if (!isPreferredTarget(aiPlayer, sa, false, true)) {
+            // Fiery Annihilation: "5 damage to target creature. Exile up to one target Equipment
+            // attached to that creature". Upstream needs a target even where none is allowed, so
+            // the burn was refused unless the creature it kills was equipped. Upstream is asked
+            // first; where it finds nothing it likes, take what it overlooks, or nothing.
+            if (isOptionalRiderOnParentTarget(sa) && AiController.fixesCastVetoes(aiPlayer)) {
+                targetOpposingOrNothing(aiPlayer, sa);
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
         // if we are here, we have a target
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /**
+     * An "up to N" that can only pick something belonging to what the parent already targets, such
+     * as the Equipment attached to it. The parent was chosen on its own merits, so a rider with
+     * nothing to take is no reason to refuse it. An "up to N" with a target of its own is left to
+     * upstream: there, waiting for something worth taking can be right.
+     */
+    private static boolean isOptionalRiderOnParentTarget(final SpellAbility sa) {
+        return sa.getMinTargets() == 0 && "Battlefield".equals(sa.getParam("Origin"))
+                && sa.getParamOrDefault("ValidTgts", "").contains("ParentTarget");
+    }
+
+    /**
+     * Once in combat isPreferredTarget considers only attackers and blockers, which an Equipment
+     * never is, so an equipped creature's Equipment is still found here.
+     */
+    private static void targetOpposingOrNothing(final Player ai, final SpellAbility sa) {
+        sa.resetTargets();
+        final CardCollection list = CardLists.filterControlledBy(
+                CardLists.getTargetableCards(ai.getGame().getCardsIn(ZoneType.Battlefield), sa), ai.getOpponents());
+        while (!list.isEmpty() && sa.canAddMoreTarget()) {
+            final Card choice = ComputerUtilCard.getMostExpensivePermanentAI(list);
+            list.remove(choice);
+            sa.getTargets().add(choice);
+        }
     }
 
     /**

@@ -172,6 +172,7 @@ public class AiController {
      *   AnimateAllAi        a keyword strip that sets up a sweep; abilities for the AI's own creatures
      *   AnimateAi           "when this dies, return it", now cast to save; an ability strip that is removal
      *   ChangeZoneAi        a blink of the AI's own creature, now cast to save it
+     *   ChangeZoneAi        "up to one" Equipment on the parent's target, refused when it has none
      *   AttachAi            an Aura with no AttachAILogic that only adds to what it enchants
      *   ComputerUtilCost    a Bloodrush test that threw on Kogla and Yidaro and lost the AI its decision
      *
