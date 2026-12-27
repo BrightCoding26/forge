@@ -44,10 +44,42 @@ public class SimulateMatch {
     // -simtrack (or -simplant): the first deck's card whose final zone is printed after each game.
     private static String trackedCard = null;
 
+    // Printed on a line of its own when -simserver has finished a batch.
+    private static final String BATCH_DONE = "=== SIM BATCH DONE";
+
     public static void simulate(String[] args) {
         FModel.initialize(null, null);
 
         System.out.println("Simulation mode");
+        if (args.length == 2 && "-simserver".equals(args[1])) {
+            serve();
+        } else {
+            simulateOnce(args);
+        }
+    }
+
+    /**
+     * "sim -simserver" stays open and plays one batch of games per line of standard input. A line holds the arguments
+     * of an ordinary run, separated by tabs and without the leading "sim". Starting up takes longer than playing a
+     * game or two, and a warm JVM plays faster, so a caller with many small batches gains a lot from this.
+     *
+     * It ends when standard input closes, so it never outlives the program that started it. An exception that would
+     * have ended an ordinary run ends this one too.
+     */
+    private static void serve() {
+        try (java.io.BufferedReader in = new java.io.BufferedReader(
+                new java.io.InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8))) {
+            for (String line = in.readLine(); line != null; line = in.readLine()) {
+                simulateOnce(("sim\t" + line).split("\t"));
+                System.out.println(BATCH_DONE);
+                System.out.flush();
+            }
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static void simulateOnce(String[] args) {
         if (args.length < 4) {
             argumentHelp();
             return;
@@ -350,6 +382,7 @@ public class SimulateMatch {
         System.out.println("	simplantmix <p> - Plant in the top in this share of games, anywhere in the rest (default 1).");
         System.out.println("	simlogtop <n> - Print the first deck's kept hand and the top n cards of its library.");
         System.out.println("	simtrack <card> - After each game, print the zone that card of the first deck ended in.");
+        System.out.println("	simserver - On its own: stay open and play one batch per line of standard input (tab-separated arguments).");
     }
 
     public static void simulateSingleMatch(final Match mc, int iGame, boolean outputGamelog) {

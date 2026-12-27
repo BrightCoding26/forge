@@ -213,7 +213,9 @@ public final class FModel {
         // Custom cards and tokens always load eagerly: StaticData.attemptToLoadCard only
         // consults the main card reader, so a lazy custom reader would never be read.
         // NOTE: UNLESS PROVEN to work on mobile version with no hitches or bugs, don't remove this check.
-        final boolean loadCardsLazily = GuiBase.isMobile() ? false : getPreferences().getPrefBoolean(FPref.LOAD_CARD_SCRIPTS_LAZILY);
+        // -Dforge.lazyCards=true asks for it without a change to the user's settings file.
+        final boolean loadCardsLazily = GuiBase.isMobile() ? false : Boolean.getBoolean("forge.lazyCards")
+                || getPreferences().getPrefBoolean(FPref.LOAD_CARD_SCRIPTS_LAZILY);
         reader = new CardStorageReader(ForgeConstants.CARD_DATA_DIR, progressBarBridge,
                 loadCardsLazily);
         tokenReader = new CardStorageReader(ForgeConstants.TOKEN_DATA_DIR, progressBarBridge,
