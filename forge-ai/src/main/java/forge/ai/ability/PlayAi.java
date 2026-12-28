@@ -245,7 +245,14 @@ public class PlayAi extends SpellAbilityAi {
                         && c.getCounters(forge.game.card.CounterEnumType.TIME) == 0;
                 final boolean lostIfNotCast = c.isInZone(ZoneType.Exile) && (c.hasSuspend() || lastSuspendCounterRemoved)
                         && (spell.getApi() == ApiType.DealDamage || spell.getApi() == ApiType.Destroy);
-                if (AiPlayDecision.WillPlay == ((PlayerControllerAi)ai.getController()).getAi().canPlayFromEffectAI(spell, lostIfNotCast || !(isOptional || sa.hasParam("Optional")), true)) {
+                // -Dforge.debugPlayAi=1 prints what each Play effect was offered and what it decided.
+                AiPlayDecision freeCastDecision = ((PlayerControllerAi)ai.getController())
+                        .getAi().canPlayFromEffectAI(spell, lostIfNotCast || !(isOptional || sa.hasParam("Optional")), true);
+                if (System.getProperty("forge.debugPlayAi") != null) {
+                    System.out.println("PlayAiDebug: " + sa.getHostCard() + " considering "
+                            + c.getName() + " -> " + freeCastDecision);
+                }
+                if (AiPlayDecision.WillPlay == freeCastDecision) {
                     // Before accepting, see if the spell has a valid number of targets (it should at this point).
                     // Proceeding past this point if the spell is not correctly targeted will result
                     // in "Failed to add to stack" error and the card disappearing from the game completely.
