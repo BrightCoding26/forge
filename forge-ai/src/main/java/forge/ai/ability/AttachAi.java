@@ -1059,6 +1059,11 @@ public class AttachAi extends SpellAbilityAi {
             && sa.getParent().getApi() == ApiType.Token && sa.getParent().hasParam("RememberTokens")) {
             // Living Weapon or similar
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        } else if ("Remembered".equals(sa.getParam("Object")) && "Self".equals(sa.getParam("Defined"))
+            && sa.getParent() != null && sa.getParent().getApi() == ApiType.Token
+            && sa.getParent().hasParam("RememberTokens") && AiController.fixesCastVetoes(ai)) {
+            // The other way round: the new Equipment token goes onto the creature (Gwyndala)
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         } else if ("Remembered".equals(sa.getParam("Defined")) && sa.getParent() != null
             && sa.getParent().getApi() == ApiType.Amass && sa.getParent().hasParam("RememberAmass")
             && AiController.fixesCastVetoes(ai)) {

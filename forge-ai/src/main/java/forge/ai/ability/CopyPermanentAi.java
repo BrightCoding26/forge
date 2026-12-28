@@ -24,6 +24,27 @@ import java.util.function.Predicate;
 
 public class CopyPermanentAi extends SpellAbilityAi {
     @Override
+    public AiAbilityDecision chkDrawback(Player aiPlayer, SpellAbility sa) {
+        // Mirror Universe Intrusion's kicked half is a second link: it takes no target unkicked and an
+        // opponent kicked, and with no drawback logic here it refused the spell either way.
+        if (sa.usesTargeting() && sa.getTargetRestrictions().canTgtPlayer()
+                && sa.getParamOrDefault("Defined", "").contains("TargetedPlayerCtrl")
+                && AiController.fixesCastVetoes(aiPlayer)) {
+            sa.resetTargets();
+            if (sa.getMaxTargets() == 0) {
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+            for (Player p : aiPlayer.getOpponents()) {
+                if (sa.canTarget(p)) {
+                    sa.getTargets().add(p);
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+            }
+        }
+        return super.chkDrawback(aiPlayer, sa);
+    }
+
+    @Override
     protected AiAbilityDecision checkApiLogic(Player aiPlayer, SpellAbility sa) {
         Card source = sa.getHostCard();
         PhaseHandler ph = aiPlayer.getGame().getPhaseHandler();

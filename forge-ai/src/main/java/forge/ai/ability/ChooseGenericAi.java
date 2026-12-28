@@ -77,6 +77,18 @@ public class ChooseGenericAi extends SpellAbilityAi {
         if (ComputerUtilAbility.getAbilitySourceName(sa).equals("Deathmist Raptor")) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
+        // "Target opponent may have you draw a card. If they don't, they lose 4 life": whichever they
+        // pick is good for the AI, but with no AILogic it was refused.
+        if (!sa.hasParam("AILogic") && sa.usesTargeting() && "Opponent".equals(sa.getParam("ValidTgts"))
+                && "DBDraw,DBLoseLife".equals(sa.getParam("Choices")) && AiController.fixesCastVetoes(aiPlayer)) {
+            for (final Player p : aiPlayer.getOpponents()) {
+                if (sa.canTarget(p)) {
+                    sa.resetTargets();
+                    sa.getTargets().add(p);
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+            }
+        }
         return super.doTriggerNoCost(aiPlayer, sa, mandatory);
     }
 
