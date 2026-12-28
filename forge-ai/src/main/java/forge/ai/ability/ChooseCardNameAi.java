@@ -28,6 +28,9 @@ public class ChooseCardNameAi extends SpellAbilityAi {
             }
 
             String logic = sa.getParam("AILogic");
+            if (NamedDiscard.isNamingLogic(logic)) {
+                return NamedDiscard.consider(ai, sa);
+            }
             if (logic.equals("CursedScroll")) {
                 if (SpecialCardAi.CursedScroll.consider(ai, sa)) {
                     return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
@@ -78,7 +81,8 @@ public class ChooseCardNameAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
-        if (mandatory) {
+        // like canPlay, a naming AILogic means the AI knows what to name (e.g. as a permanent with a naming ETB replacement enters)
+        if (mandatory || !aiLogic.isEmpty()) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         // Key to the Archive, Emmara, Hinterland Chef: "when this enters, draft a card". Curse of
