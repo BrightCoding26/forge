@@ -17,6 +17,7 @@
  */
 package forge.ai;
 
+import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 
@@ -241,6 +242,11 @@ public class AiController {
      * Off by default, which is the historical behaviour, so runs made without it stay
      * reproducible. Like playUnsupportedCards, not an AIOption.
      */
+    /** A permanent that rewards opponents casting spells of the number chosen for it (Nyota Uhura). */
+    private static boolean watchesForManaValue(final Card card) {
+        return Iterables.any(card.getTriggers(), t -> "Card.cmcEQChosen".equals(t.getParam("ValidCard")));
+    }
+
     public boolean fixesCastVetoes() {
         return fixCastVetoes;
     }
@@ -3928,6 +3934,9 @@ public class AiController {
 
     public int chooseNumber(SpellAbility sa, String title, int min, int max) {
         final Card source = sa.getHostCard();
+        if (watchesForManaValue(source) && fixesCastVetoes()) {
+            return Math.max(min, Math.min(2, max));
+        }
         final String logic = sa.getParamOrDefault("AILogic", "Max");
         if ("GainLife".equals(logic)) {
             if (player.getLife() < 5 || player.getCardsIn(ZoneType.Hand).size() >= player.getMaxHandSize()) {

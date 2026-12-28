@@ -558,6 +558,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
             } else {
                 if (sa.canTarget(ai)) {
                     sa.getTargets().add(ai);
+                } else if (takesFromOpponentsHand(sa) && sa.canTarget(opp) && AiController.fixesCastVetoes(ai)) {
+                    sa.getTargets().add(opp);
                 } else if (mandatory && sa.canTarget(opp)) {
                     sa.getTargets().add(opp);
                 }
@@ -1165,6 +1167,25 @@ public class ChangeZoneAi extends SpellAbilityAi {
         }
         // if we are here, we have a target
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    private static boolean takesFromOpponentsHand(final SpellAbility sa) {
+        return "Hand".equals(sa.getParam("Origin")) && "Exile".equals(sa.getParam("Destination"))
+                && "You".equals(sa.getParam("Chooser")) && "Opponent".equals(sa.getParam("ValidTgts"));
+    }
+
+    /** "Return up to one other target creature or artifact you control to its owner's hand." */
+    private static boolean isOptionalOwnBounce(final SpellAbility sa) {
+        if (sa.getMinTargets() != 0 || !"Battlefield".equals(sa.getParam("Origin"))
+                || !"Hand".equals(sa.getParam("Destination"))) {
+            return false;
+        }
+        for (final String valid : sa.getParamOrDefault("ValidTgts", "").split(",")) {
+            if (!valid.contains("YouCtrl")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean hasEnabledEtbTrigger(final Player ai, final Card card) {
@@ -2154,6 +2175,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
             }
         } else if (isPreferredTarget(ai, sa, mandatory, true)) {
             // do nothing
+        } else if (!mandatory && isOptionalOwnBounce(sa) && AiController.fixesCastVetoes(ai)) {
+            sa.resetTargets();
         } else {
             if (isUnpreferredTarget(ai, sa, mandatory)) {
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);

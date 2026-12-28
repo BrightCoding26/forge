@@ -2,9 +2,11 @@ package forge.ai.ability;
 
 import forge.ai.AiAbilityDecision;
 import forge.ai.AiPlayDecision;
+import forge.ai.AiController;
 import forge.ai.SpellAbilityAi;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.ability.ApiType;
 import forge.game.player.PlayerActionConfirmMode;
 import forge.game.spellability.SpellAbility;
 
@@ -39,6 +41,12 @@ public class ShuffleAi extends SpellAbilityAi {
         return shuffleTargetAI(sa);
     }
 
+    /** The shuffle only opens an effect that digs for a card (Q, Stacking the Deck). */
+    private static boolean opensADig(final Player ai, final SpellAbility sa) {
+        return sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.DigUntil
+                && AiController.fixesCastVetoes(ai);
+    }
+
     private AiAbilityDecision shuffleTargetAI(final SpellAbility sa) {
         /*
          *  Shuffle at the end of some other effect where we'd usually shuffle
@@ -53,6 +61,9 @@ public class ShuffleAi extends SpellAbilityAi {
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player aiPlayer, SpellAbility sa, boolean mandatory) {
         if (mandatory) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        if (opensADig(aiPlayer, sa)) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return shuffleTargetAI(sa);

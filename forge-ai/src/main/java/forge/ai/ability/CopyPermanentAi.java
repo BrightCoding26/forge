@@ -57,6 +57,21 @@ public class CopyPermanentAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
         }
 
+        if (sa.usesTargeting() && sa.getTargetRestrictions().canTgtPlayer()
+                && sa.getParamOrDefault("Defined", "").contains("TargetedPlayerCtrl")
+                && AiController.fixesCastVetoes(aiPlayer)) {
+            sa.resetTargets();
+            if (sa.getMaxTargets() == 0) {
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+            for (Player p : aiPlayer.getOpponents()) {
+                if (sa.canTarget(p)) {
+                    sa.getTargets().add(p);
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+            }
+        }
+
         if (sa.hasParam("Defined")) {
             // If there needs to be an imprinted card, don't activate the ability if nothing was imprinted yet (e.g. Mimic Vat)
             if (sa.getParam("Defined").equals("Imprinted.ExiledWithSource") && source.getImprintedCards().isEmpty()) {
