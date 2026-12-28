@@ -24,6 +24,7 @@ import forge.game.phase.PhaseType;
 
 import org.apache.commons.lang3.StringUtils;
 
+import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Multiset;
 import com.google.common.collect.Sets;
@@ -48,6 +49,7 @@ import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 import forge.util.Localizer;
 import forge.util.TextUtil;
+import forge.util.collect.FCollectionView;
 import forge.util.Visitor;
 
 public class ReplacementHandler {
@@ -67,16 +69,19 @@ public class ReplacementHandler {
     }
 
     public List<ReplacementEffect> getReplacementList(final ReplacementType event, final Map<AbilityKey, Object> runParams, final ReplacementLayer layer) {
-        final CardCollection preList = new CardCollection();
+        // only the ETB (Moved to battlefield) path needs a prelist; avoid allocating one for every check
+        final boolean etbCheck = isEtbCheck(event, runParams);
+        final CardCollection preList = etbCheck ? new CardCollection() : null;
         Card affectedLKI = null;
+        boolean lookedAhead = false;
         Card affectedCard = null;
 
-        if (ReplacementType.Moved.equals(event) && ZoneType.Battlefield.equals(runParams.get(AbilityKey.Destination))) {
+        if (etbCheck) {
             // if it was caused by an replacement effect, use the already calculated RE list
             // otherwise the RIOT card would cause a StackError
             final ReplacementEffect causeRE = (ReplacementEffect) runParams.get(AbilityKey.ReplacementEffect);
             if (causeRE != null && !causeRE.getOtherChoices().isEmpty()
-                    && ReplacementType.Moved.equals(causeRE.getMode()) && layer.equals(causeRE.getLayer())) {
+                    && ReplacementType.Moved.equals(causeRE.getMode()) && layer != null && layer.equals(causeRE.getLayer())) {
                 // only return for same layer
                 return causeRE.getOtherChoices();
             }
@@ -91,9 +96,19 @@ public class ReplacementHandler {
             // need to apply Counters to check its future state on the battlefield
             @SuppressWarnings("unchecked")
             Map<Optional<Player>, Multiset<CounterType>> etbCounters = (Map<Optional<Player>, Multiset<CounterType>>) runParams.get(AbilityKey.CounterMap);
-            affectedLKI.putEtbCounters(etbCounters);
+            affectedLKI.putEtbCounters(etbCounters, runParams);
             preList.add(affectedLKI);
-            game.getAction().checkStaticAbilities(false, Sets.newHashSet(), preList);
+            // CR 614.12 only continuous effects that already exist apply
+            Set<Card> entering = null;
+            CardZoneTable table = (CardZoneTable) runParams.get(AbilityKey.InternalTriggerTable);
+            if (table != null && table.containsColumn(ZoneType.Battlefield)) {
+                entering = Sets.newHashSet(Iterables.concat(table.column(ZoneType.Battlefield).values()));
+            }
+            // the lookahead (and the reset below) is a full static check: skip both when it provably changes nothing
+            lookedAhead = game.getAction().canStaticLookaheadChangeAnything(ZoneType.Battlefield, affectedLKI, affectedCard);
+            if (lookedAhead) {
+                game.getAction().checkStaticAbilities(false, Sets.newHashSet(), preList, entering);
+            }
 
             runParams.put(AbilityKey.Affected, affectedLKI);
         }
@@ -102,7 +117,19 @@ public class ReplacementHandler {
 
         // Round up Static replacement effects
         game.forEachCardInGame(crd -> {
-            Card c = preList.get(crd);
+            Card c = preList == null ? crd : preList.get(crd);
+
+            // only when not prelist
+            boolean noLKIstate = c != crd || event != ReplacementType.Moved || c.isImmutable() || runParams.get(AbilityKey.LastStateBattlefield) == null;
+
+            // most cards have no replacement effects: skip them before the zone lookup and iterator creation.
+            // The collection is fetched once and reused below (it can be rebuilt on every call).
+            final Card firstCard = c;
+            final FCollectionView<ReplacementEffect> firstEffects = c.getReplacementEffects();
+            if (noLKIstate && firstEffects.isEmpty()) {
+                return true;
+            }
+
             Zone cardZone = game.getZoneOf(c);
 
             // all tap/untap/produce mana replacements are active from the battlefield or the
@@ -112,15 +139,13 @@ public class ReplacementHandler {
             // (performance mode only, in case a custom card wants one active from elsewhere)
             if (Spell.isPerformanceMode()
                     && (event == ReplacementType.Tap || event == ReplacementType.Untap
-                            || event == ReplacementType.ProduceMana)
+                    || event == ReplacementType.ProduceMana)
                     && cardZone != null
                     && cardZone.getZoneType() != ZoneType.Battlefield
                     && cardZone.getZoneType() != ZoneType.Command) {
                 return true;
             }
 
-            // only when not prelist
-            boolean noLKIstate = c != crd || event != ReplacementType.Moved || c.isImmutable() || runParams.get(AbilityKey.LastStateBattlefield) == null;
             if (!noLKIstate) {
                 Card lastState = ((CardCollectionView) runParams.get(AbilityKey.LastStateBattlefield)).get(c);
                 if (lastState != c) {
@@ -133,18 +158,21 @@ public class ReplacementHandler {
                 }
             }
 
-            for (final ReplacementEffect replacementEffect : c.getReplacementEffects()) {
-                if (!replacementEffect.hasRun() && !hasRun.contains(replacementEffect)
-                        && (layer == null || replacementEffect.getLayer() == layer)
-                        && replacementEffect.modeCheck(event, runParams)
-                        && !possibleReplacers.contains(replacementEffect)
-                        && replacementEffect.zonesCheck(cardZone)
-                        && replacementEffect.requirementsCheck(game)
-                        && replacementEffect.canReplace(runParams)) {
-                    possibleReplacers.add(replacementEffect);
-                    if (layer == ReplacementLayer.CantHappen) {
+            // the collection is a cached FCollection (a List): index it to avoid allocating an Iterator per card
+            final FCollectionView<ReplacementEffect> effects = c == firstCard ? firstEffects : c.getReplacementEffects();
+            if (effects instanceof List<?>) {
+                @SuppressWarnings("unchecked")
+                final List<ReplacementEffect> list = (List<ReplacementEffect>) effects;
+                for (int i = 0; i < list.size(); i++) {
+                    if (!collectReplacer(list.get(i), event, runParams, layer, cardZone, possibleReplacers)) {
                         return false;
                     }
+                }
+                return true;
+            }
+            for (final ReplacementEffect replacementEffect : effects) {
+                if (!collectReplacer(replacementEffect, event, runParams, layer, cardZone, possibleReplacers)) {
+                    return false;
                 }
             }
             return true;
@@ -166,10 +194,35 @@ public class ReplacementHandler {
             runParams.put(AbilityKey.Affected, affectedCard);
             runParams.put(AbilityKey.NewCard, CardCopyService.getLKICopy(affectedLKI));
 
-            game.getAction().checkStaticAbilities(false);
+            if (lookedAhead) {
+                game.getAction().checkStaticAbilities(false);
+            }
         }
 
         return possibleReplacers;
+    }
+
+    /**
+     * Adds the replacement effect to possibleReplacers if it applies.
+     * @return false if the scan must stop (a CantHappen effect was found), true to continue
+     */
+    private boolean collectReplacer(final ReplacementEffect replacementEffect, final ReplacementType event,
+        final Map<AbilityKey, Object> runParams, final ReplacementLayer layer, final Zone cardZone,
+        final List<ReplacementEffect> possibleReplacers) {
+        if (!replacementEffect.hasRun()
+                && (layer == null || replacementEffect.getLayer() == layer)
+                && replacementEffect.modeCheck(event, runParams)
+                && (hasRun.isEmpty() || !hasRun.contains(replacementEffect))
+                && !possibleReplacers.contains(replacementEffect)
+                && replacementEffect.zonesCheck(cardZone)
+                && replacementEffect.requirementsCheck(game)
+                && replacementEffect.canReplace(runParams)) {
+            possibleReplacers.add(replacementEffect);
+            if (layer == ReplacementLayer.CantHappen) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public boolean cantHappenCheck(final ReplacementType event, final Map<AbilityKey, Object> runParams) {
@@ -196,19 +249,48 @@ public class ReplacementHandler {
             decider = ((Card) affected).getController();
         }
 
+        // The ETB lookahead is a full static check (plus a reset), so do it once for all layers instead of once per layer.
+        // The lists stay valid only until something was actually replaced: after a layer had replacers to choose from
+        // (and so may have changed the game), the remaining layers are computed fresh again.
+        Map<ReplacementLayer, List<ReplacementEffect>> precomputed = null;
+        if (isEtbCheck(event, runParams)) {
+            final ReplacementEffect causeRE = (ReplacementEffect) runParams.get(AbilityKey.ReplacementEffect);
+            if (causeRE == null || causeRE.getOtherChoices().isEmpty()) {
+                precomputed = new EnumMap<>(ReplacementLayer.class);
+                for (final ReplacementEffect re : getReplacementList(event, runParams, null)) {
+                    precomputed.computeIfAbsent(re.getLayer(), k -> new ArrayList<>()).add(re);
+                }
+            }
+        }
+
         // try out all layer
         for (ReplacementLayer layer : ReplacementLayer.values()) {
-            ReplacementResult res = run(event, runParams, layer, decider);
+            List<ReplacementEffect> known = null;
+            if (precomputed != null) {
+                known = new ArrayList<>(precomputed.getOrDefault(layer, Collections.emptyList()));
+                if (layer == ReplacementLayer.CantHappen && known.size() > 1) {
+                    known = new ArrayList<>(known.subList(0, 1)); // a scan for CantHappen stops at the first one
+                }
+            }
+            final boolean hadReplacers = known != null && !known.isEmpty();
+            ReplacementResult res = run(event, runParams, layer, decider, known);
             if (res != ReplacementResult.NotReplaced) {
                 return res;
+            }
+            if (hadReplacers) {
+                precomputed = null; // the game may have changed
             }
         }
 
         return ReplacementResult.NotReplaced;
     }
 
-    private ReplacementResult run(final ReplacementType event, final Map<AbilityKey, Object> runParams, final ReplacementLayer layer, final Player decider) {
-        final List<ReplacementEffect> possibleReplacers = getReplacementList(event, runParams, layer);
+    private static boolean isEtbCheck(final ReplacementType event, final Map<AbilityKey, Object> runParams) {
+        return ReplacementType.Moved.equals(event) && ZoneType.Battlefield.equals(runParams.get(AbilityKey.Destination));
+    }
+
+    private ReplacementResult run(final ReplacementType event, final Map<AbilityKey, Object> runParams, final ReplacementLayer layer, final Player decider, final List<ReplacementEffect> known) {
+        final List<ReplacementEffect> possibleReplacers = known != null ? known : getReplacementList(event, runParams, layer);
 
         if (possibleReplacers.isEmpty()) {
             return ReplacementResult.NotReplaced;
@@ -255,18 +337,18 @@ public class ReplacementHandler {
             }
             ReplacementResult result = run(event, params);
             switch (result) {
-            case NotReplaced:
-            case Updated: {
-                runParams.putAll(params);
-                // effect was updated
-                runParams.put(AbilityKey.ReplacementResult, ReplacementResult.Updated);
-                break;
-            }
-            default:
-                // effect was replaced with something else
-                res = result;
-                runParams.put(AbilityKey.ReplacementResult, result);
-                break;
+                case NotReplaced:
+                case Updated: {
+                    runParams.putAll(params);
+                    // effect was updated
+                    runParams.put(AbilityKey.ReplacementResult, ReplacementResult.Updated);
+                    break;
+                }
+                default:
+                    // effect was replaced with something else
+                    res = result;
+                    runParams.put(AbilityKey.ReplacementResult, result);
+                    break;
             }
         }
 
@@ -396,7 +478,7 @@ public class ReplacementHandler {
                 Card source = e.getKey();
                 Integer damage = e.getValue();
                 if (damage > 0) {
-                    boolean prevention = source.canDamagePrevented(isCombat) &&
+                    boolean prevention = source.canDamagePrevented(target, isCombat) &&
                                             (cause == null || !cause.hasParam("NoPrevention"));
                     final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(target);
                     repParams.put(AbilityKey.DamageSource, source);
@@ -495,39 +577,39 @@ public class ReplacementHandler {
 
         // Update damage map and prevent map
         switch (res) {
-        case NotReplaced:
-            break;
-        case Updated:
-            // check if this is still the affected card or player
-            if (target.equals(newTarget)) {
-                damageMap.put(source, target, newDamage - damage);
-            } else if (apiType == ApiType.ReplaceSplitDamage) {
-                damageMap.put(source, target, -newDamage);
-            }
-            if (!target.equals(newTarget)) {
-                if (apiType != ApiType.ReplaceSplitDamage) {
-                    damageMap.remove(source, target);
+            case NotReplaced:
+                break;
+            case Updated:
+                // check if this is still the affected card or player
+                if (target.equals(newTarget)) {
+                    damageMap.put(source, target, newDamage - damage);
+                } else if (apiType == ApiType.ReplaceSplitDamage) {
+                    damageMap.put(source, target, -newDamage);
                 }
-                damageMap.put(source, newTarget, newDamage);
-            }
-            if (apiType == ApiType.ReplaceDamage) {
-                preventMap.put(source, target, damage - newDamage);
-                // Record prevented amount
-                runParams.put(AbilityKey.PreventedAmount, damage - newDamage);
-            }
-            break;
-        default:
-            damageMap.remove(source, target);
-            if (apiType == ApiType.ReplaceDamage ||
-                    (mapParams.containsKey("Prevent") && mapParams.get("Prevent").equals("True")) ||
-                    mapParams.containsKey("PreventionEffect")) {
-                preventMap.put(source, target, damage);
-                // Record prevented amount
-                runParams.put(AbilityKey.PreventedAmount, damage);
-            }
-            if (apiType == ApiType.ReplaceSplitDamage) {
-                damageMap.put(source, newTarget, newDamage);
-            }
+                if (!target.equals(newTarget)) {
+                    if (apiType != ApiType.ReplaceSplitDamage) {
+                        damageMap.remove(source, target);
+                    }
+                    damageMap.put(source, newTarget, newDamage);
+                }
+                if (apiType == ApiType.ReplaceDamage) {
+                    preventMap.put(source, target, damage - newDamage);
+                    // Record prevented amount
+                    runParams.put(AbilityKey.PreventedAmount, damage - newDamage);
+                }
+                break;
+            default:
+                damageMap.remove(source, target);
+                if (apiType == ApiType.ReplaceDamage ||
+                        (mapParams.containsKey("Prevent") && mapParams.get("Prevent").equals("True")) ||
+                        mapParams.containsKey("PreventionEffect")) {
+                    preventMap.put(source, target, damage);
+                    // Record prevented amount
+                    runParams.put(AbilityKey.PreventedAmount, damage);
+                }
+                if (apiType == ApiType.ReplaceSplitDamage) {
+                    damageMap.put(source, newTarget, newDamage);
+                }
         }
 
         // Put run params into executed param list so this replacement effect won't handle them again

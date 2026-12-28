@@ -48,7 +48,7 @@ public class AnimateAllAi extends SpellAbilityAi {
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player aiPlayer, SpellAbility sa, boolean mandatory) {
         if (mandatory) {
-            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            return super.doTriggerNoCost(aiPlayer, sa, mandatory);
         }
         // Song of Freyalise: "until your next turn, creatures you control gain '{T}: Add one mana of
         // any color'". checkETBEffects asks each saga chapter whether the AI would choose it, and
