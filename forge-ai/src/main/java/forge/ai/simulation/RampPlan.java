@@ -7,6 +7,7 @@ import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CounterEnumType;
+import forge.game.card.LibraryWatch;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -53,6 +54,10 @@ public final class RampPlan {
 
     /** Whether the deck is a Valakut deck: Valakut and a way to put Mountains onto the battlefield. */
     public static boolean isValakutDeck(final Player ai) {
+        return LibraryWatch.decide(ai, "Valakut deck?", () -> isValakutDeckNow(ai));
+    }
+
+    private static boolean isValakutDeckNow(final Player ai) {
         boolean valakut = false;
         boolean way = false;
         for (final Card c : ai.getCardsIn(ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Battlefield, ZoneType.Stack)) {

@@ -1,5 +1,8 @@
 package forge.view;
 
+import forge.util.AITimeoutTracker;
+import forge.deck.DeckSection;
+import forge.item.PaperCard;
 import java.io.File;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -11,6 +14,7 @@ import forge.LobbyPlayer;
 import forge.ai.AIOption;
 import forge.ai.AiProfileUtil;
 import forge.ai.LobbyPlayerAi;
+import forge.ai.PlayerControllerAi;
 import forge.ai.simulation.FlatMonteCarloStats;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
@@ -200,12 +204,39 @@ public class SimulateMatch {
         // -simtrack <card> prints, after each game, the zone that card of the first deck ended
         // in. Still in the library means it was never drawn, which is the game a one-card swap
         // should replay exactly. -simplant tracks its card too.
+        //
+        // -simtwins <deck files> names other versions of the first deck. Each game is played with
+        // the first deck as always, and the "Twins:" line before its result lists, counted from 1,
+        // the versions that would have played this same game: none of the cards they swap was seen,
+        // nor asked anything it would have answered differently (see LibraryWatch). Their results
+        // need not be played. It needs -pgs, -alt and -simslotorder, and does not change any game.
+        //
+        // -simgames <numbers> plays only those games of the batch, counted from 0; each is the
+        // game a full batch would have played at that place.
         boolean slotOrder = params.containsKey("simslotorder");
         String plantCard = params.containsKey("simplant") ? String.join(" ", params.get("simplant")) : null;
         int plantDepth = params.containsKey("simplantdepth") ? Integer.parseInt(params.get("simplantdepth").get(0)) : 30;
         double plantMix = params.containsKey("simplantmix") ? Double.parseDouble(params.get("simplantmix").get(0)) : 1.0;
         int logTop = params.containsKey("simlogtop") ? Integer.parseInt(params.get("simlogtop").get(0)) : 0;
+        List<String> twinDecks = params.get("simtwins");
+        if (twinDecks != null && !(slotOrder && perGameSeed && alternateStart)) {
+            System.out.println("-simtwins needs -simslotorder, -pgs and -alt");
+            return;
+        }
+        if (params.containsKey("simgames") && !(perGameSeed && alternateStart)) {
+            System.out.println("-simgames needs -pgs and -alt"); // or a game would depend on the ones before it
+            return;
+        }
+        Set<Integer> onlyGames = null;
+        if (params.containsKey("simgames")) {
+            onlyGames = new HashSet<>();
+            for (String game : params.get("simgames")) {
+                onlyGames.add(Integer.parseInt(game));
+            }
+        }
         RegisteredPlayer firstDeck = null;
+        List<List<PaperCard>> twins = null;
+        List<List<PaperCard>> twinsInFirstGame = null;
         trackedCard = plantCard != null ? plantCard
                 : params.containsKey("simtrack") ? String.join(" ", params.get("simtrack")) : null;
         // Flat Monte Carlo is a match preference that only the GUI applies (HostedMatch); without this switch a
@@ -238,6 +269,11 @@ public class SimulateMatch {
         GameType type = GameType.Constructed;
         if (params.containsKey("f")) {
             type = GameType.valueOf(WordUtil.capitalize(params.get("f").get(0)));
+        }
+
+        if ((twinDecks != null || onlyGames != null) && type.isSideboardingAllowed()) {
+            System.out.println("-simtwins and -simgames need a format without sideboarding between games");
+            return;
         }
 
         GameRules rules = new GameRules(type);
@@ -315,6 +351,22 @@ public class SimulateMatch {
                 if (i == 1) {
                     firstDeck = rp;
                     rp.setLogTop(logTop);
+                    if (twinDecks != null) {
+                        twins = new ArrayList<>();
+                        twinsInFirstGame = new ArrayList<>();
+                        for (String twin : twinDecks) {
+                            Deck other = deckFromCommandLineParameter(twin, type, deckDir);
+                            File otherFile = deckFileFromCommandLineParameter(twin, type, deckDir);
+                            if (other == null || otherFile == null) {
+                                System.out.println(TextUtil.concatNoSpace("Could not load deck - ", twin, ", match cannot start"));
+                                return;
+                            }
+                            List<PaperCard> bySlot = sameOutsideMain(d, other) ? Match.bySlot(other.getMain(), readMainOrder(otherFile)) : null;
+                            twins.add(bySlot);
+                            // The AI settles how eagerly it attacks from the whole deck list, but only in the first game of a batch.
+                            twinsInFirstGame.add(PlayerControllerAi.isNonAggroDeck(d) == PlayerControllerAi.isNonAggroDeck(other) ? bySlot : null);
+                        }
+                    }
                 }
                 LobbyPlayer lobbyPlayer = GamePlayerUtil.createAiPlayer(name, i - 1, profile);
                 if (lobbyPlayer instanceof LobbyPlayerAi) {
@@ -359,6 +411,9 @@ public class SimulateMatch {
             }
         } else {
             for (int iGame = 0; iGame < nGames; iGame++) {
+                if (onlyGames != null && !onlyGames.contains(iGame)) {
+                    continue;
+                }
                 if (alternateStart) {
                     rules.setForcedFirstPlayerIndex(iGame % pp.size());
                 }
@@ -373,6 +428,10 @@ public class SimulateMatch {
                         firstDeck.setPlant(plantCard, -1, plantRng.nextDouble());
                     }
                 }
+                if (twins != null) {
+                    firstDeck.setTwins(iGame == 0 ? twinsInFirstGame : twins);
+                }
+                mc.setLaterGame(iGame > 0);
                 simulateSingleMatch(mc, iGame, outputGamelog);
             }
         }
@@ -381,6 +440,26 @@ public class SimulateMatch {
             System.out.println(FlatMonteCarloStats.summary());
         }
         System.out.flush();
+    }
+
+    /** Whether two decks agree on everything but their main deck: only then can one stand in for the other. */
+    private static boolean sameOutsideMain(final Deck a, final Deck b) {
+        for (DeckSection section : DeckSection.values()) {
+            if (section != DeckSection.Main && !cardCounts(a, section).equals(cardCounts(b, section))) {
+                return false;
+            }
+        }
+        return a.getKeyCards().equals(b.getKeyCards());
+    }
+
+    private static Map<PaperCard, Integer> cardCounts(final Deck deck, final DeckSection section) {
+        final Map<PaperCard, Integer> out = new HashMap<>();
+        if (deck.has(section)) {
+            for (Map.Entry<PaperCard, Integer> e : deck.get(section)) {
+                out.merge(e.getKey(), e.getValue(), Integer::sum);
+            }
+        }
+        return out;
     }
 
     /** Drawn games don't count towards the match, so one that keeps drawing has to stop. Without draws a match always ends sooner. */
@@ -425,6 +504,8 @@ public class SimulateMatch {
         System.out.println("	simplantmix <p> - Plant in the top in this share of games, anywhere in the rest (default 1).");
         System.out.println("	simlogtop <n> - Print the first deck's kept hand and the top n cards of its library.");
         System.out.println("	simtrack <card> - After each game, print the zone that card of the first deck ended in.");
+        System.out.println("	simtwins <decks> - Print, for each game, which of these versions of the first deck would have played it too.");
+        System.out.println("	simgames <numbers> - Play only these games of the batch, counted from 0.");
         System.out.println("	simserver - On its own: stay open and play one batch per line of standard input (tab-separated arguments).");
     }
 
@@ -432,6 +513,9 @@ public class SimulateMatch {
         final StopWatch sw = new StopWatch();
         sw.start();
 
+        final long cutShort = AITimeoutTracker.expiredCount();
+        boolean slow = false;
+        boolean failed = false;
         final Game g1 = mc.createGame();
         g1.setNoGUIUser();
         if (flatMonteCarlo != null) {
@@ -445,8 +529,10 @@ public class SimulateMatch {
                 sw.stop();
             }, mc.getRules().getSimTimeout(), TimeUnit.SECONDS);
         } catch (TimeoutException e) {
+            slow = true;
             System.out.println("Stopping slow match as draw");
         } catch (Exception | StackOverflowError e) {
+            failed = true;
             e.printStackTrace();
         } finally {
             if (sw.isStarted()) {
@@ -485,6 +571,22 @@ public class SimulateMatch {
                 }
             }
             System.out.println("Track: " + first.getName() + " " + trackedCard + " " + where);
+        }
+
+        if (g1.getLibraryWatch() != null) {
+            // A game that the clock cut into, or one that failed, need not go the same way when it is played again.
+            final boolean repeatable = !slow && !failed && AITimeoutTracker.expiredCount() == cutShort;
+            StringBuilder same = new StringBuilder("Twins:");
+            if (repeatable) {
+                g1.getLibraryWatch().survivors().forEach(t -> same.append(' ').append(t));
+            }
+            System.out.println(same.length() > 6 ? same : same.append(repeatable ? " none" : " unknown"));
+            if (Boolean.getBoolean("forge.twinTrace")) {
+                String[] losses = g1.getLibraryWatch().losses();
+                for (int t = 0; t < losses.length; t++) {
+                    System.out.println("TwinLost: " + (t + 1) + " " + losses[t]);
+                }
+            }
         }
 
         // If both players life totals to 0 in a single turn, the game should end in a draw

@@ -870,6 +870,30 @@ public class Game {
     public void forEachCardInGame(Visitor<Card> visitor) {
         forEachCardInGame(visitor, false);
     }
+    // The engine looks for triggers, replacement effects and static abilities this way, all the time. Two versions of a
+    // deck are not told apart by it: LibraryWatch has made sure that no watched card has any that work from the library.
+    private boolean visitLibrary(final Visitor<Card> visitor, final Player player) {
+        final CardCollectionView library = player.getZone(ZoneType.Library).getCards();
+        if (libraryWatch == null) {
+            return visitor.visitAll(library);
+        }
+        LibraryWatch.pause();
+        try {
+            return visitor.visitAll(library);
+        } finally {
+            LibraryWatch.resume();
+        }
+    }
+
+    private LibraryWatch libraryWatch;
+    /** What compares this game with those of other versions of a deck (sim -simtwins), or null. */
+    public LibraryWatch getLibraryWatch() {
+        return libraryWatch;
+    }
+    public void setLibraryWatch(final LibraryWatch watch) {
+        libraryWatch = watch;
+    }
+
     // Allows visiting cards in game without allocating a temporary list.
     public void forEachCardInGame(Visitor<Card> visitor, boolean withSideboard) {
         for (final Player player : getPlayers()) {
@@ -879,7 +903,7 @@ public class Game {
             if (!visitor.visitAll(player.getZone(ZoneType.Hand).getCards())) {
                 return;
             }
-            if (!visitor.visitAll(player.getZone(ZoneType.Library).getCards())) {
+            if (!visitLibrary(visitor, player)) {
                 return;
             }
             if (!visitor.visitAll(player.getZone(ZoneType.Battlefield).getCards(false))) {
@@ -1012,11 +1036,16 @@ public class Game {
             }
         }
 
-        for (Card c : cards) {
-            // CR 800.4d if card is controlled by opponent, LTB should trigger
-            if (c.getOwner().equals(p) && c.getController().equals(p)) {
-                getTriggerHandler().clearActiveTriggers(c, null);
+        LibraryWatch.pause(); // tidying up: a card in the library had no trigger that works from there
+        try {
+            for (Card c : cards) {
+                // CR 800.4d if card is controlled by opponent, LTB should trigger
+                if (c.getOwner().equals(p) && c.getController().equals(p)) {
+                    getTriggerHandler().clearActiveTriggers(c, null);
+                }
             }
+        } finally {
+            LibraryWatch.resume();
         }
 
         if (getActivePlanes() != null) {

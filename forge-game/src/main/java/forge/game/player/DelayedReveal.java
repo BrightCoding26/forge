@@ -5,6 +5,7 @@ import java.util.Set;
 
 import forge.game.card.Card;
 import forge.game.card.CardView;
+import forge.game.card.LibraryWatch;
 import forge.game.zone.ZoneType;
 import forge.trackable.TrackableCollection;
 
@@ -27,7 +28,12 @@ public class DelayedReveal implements Serializable {
         this(cards0, Set.of(zone0), owner0, "");
     }
     public DelayedReveal(final Iterable<Card> cards0, final Set<ZoneType> zone0, final PlayerView owner0, final String messagePrefix0) {
-        cards = CardView.getCollection(cards0);
+        LibraryWatch.pause(); // a list to show: an AI only notes which cards are on it
+        try {
+            cards = CardView.getCollection(cards0);
+        } finally {
+            LibraryWatch.resume();
+        }
         zone = zone0;
         owner = owner0;
         messagePrefix = messagePrefix0;

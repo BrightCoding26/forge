@@ -12,6 +12,7 @@ import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
+import forge.game.card.LibraryWatch;
 import forge.game.keyword.Keyword;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -123,7 +124,7 @@ public final class DeckPlan {
 
                 @Override
                 protected boolean removeEldestEntry(final Map.Entry<String, DeckPlan> eldest) {
-                    return size() > 48;
+                    return size() > 256; // a run that compares versions of a deck (sim -simtwins) has a plan for each
                 }
             });
 
@@ -143,6 +144,10 @@ public final class DeckPlan {
 
     /** The plan for a profile setting: "off", "auto" or the name of an archetype. */
     public static DeckPlan forSetting(final String setting, final Player player) {
+        return LibraryWatch.decide(player, "deck plan", () -> forSettingNow(setting, player));
+    }
+
+    private static DeckPlan forSettingNow(final String setting, final Player player) {
         final String s = setting == null ? "off" : setting.trim().toLowerCase(Locale.ROOT);
         if (s.isEmpty() || s.equals("off") || s.equals("false")) {
             return NONE;

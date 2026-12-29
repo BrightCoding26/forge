@@ -7,6 +7,7 @@ import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.game.card.Card;
+import forge.game.card.LibraryWatch;
 import forge.game.player.Player;
 import forge.item.PaperCard;
 
@@ -113,6 +114,7 @@ public class AiDeckStatistics {
     }
 
     public static AiDeckStatistics fromPlayer(Player player) {
+        LibraryWatch.deckRead(player, "deck statistics");
         Deck deck = player.getRegisteredPlayer().getDeck();
         if (deck.isEmpty()) {
             // we're in a test or some weird match, search through the hand and library and build the decklist

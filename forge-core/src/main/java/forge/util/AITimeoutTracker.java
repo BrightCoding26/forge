@@ -174,12 +174,25 @@ public final class AITimeoutTracker {
 
         Expired() {
             super("AI deadline reached");
+            noteExpired();
         }
 
         @Override
         public synchronized Throwable fillInStackTrace() {
             return this;
         }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicLong EXPIRED = new java.util.concurrent.atomic.AtomicLong();
+
+    /** An AI decision was cut short by the clock: the game it belongs to need not go the same way when played again. */
+    public static void noteExpired() {
+        EXPIRED.incrementAndGet();
+    }
+
+    /** How many AI decisions the clock has cut short in this JVM. */
+    public static long expiredCount() {
+        return EXPIRED.get();
     }
 
     private static final class Limit {

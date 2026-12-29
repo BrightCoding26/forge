@@ -1503,7 +1503,12 @@ public class AiAttackController {
                 }
 
                 try {
-                    executor.invokeAll(tasks, Math.max(1L, AITimeoutTracker.remainingNanos(id, timeoutNanos)), TimeUnit.NANOSECONDS);
+                    for (final Future<Integer> f : executor.invokeAll(tasks, Math.max(1L, AITimeoutTracker.remainingNanos(id, timeoutNanos)), TimeUnit.NANOSECONDS)) {
+                        if (f.isCancelled()) {
+                            AITimeoutTracker.noteExpired();
+                            break;
+                        }
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } finally {

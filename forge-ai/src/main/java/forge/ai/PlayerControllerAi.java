@@ -91,7 +91,11 @@ public class PlayerControllerAi extends PlayerController {
     }
 
     public void setupAutoProfile(Deck deck) {
-        pilotsNonAggroDeck = deck.getName().contains("Control") || deck.getAverageCMC() > 3;
+        pilotsNonAggroDeck = isNonAggroDeck(deck);
+    }
+
+    public static boolean isNonAggroDeck(final Deck deck) {
+        return deck.getName().contains("Control") || deck.getAverageCMC() > 3;
     }
 
     @Override
@@ -670,10 +674,10 @@ public class PlayerControllerAi extends PlayerController {
 
         if (destinationZone == ZoneType.Graveyard) {
             // In presence of Volrath's Shapeshifter in deck, try to place the best creature on top of the graveyard
-            if (getGame().getCardsInGame().anyMatch(card -> {
+            if (LibraryWatch.decide(player, "Volrath's Shapeshifter?", () -> getGame().getCardsInGame().anyMatch(card -> {
                 // need a custom predicate here since Volrath's Shapeshifter may have a different name OTB
                 return card.getOriginalState(CardStateName.Original).getName().equals("Volrath's Shapeshifter");
-            })) {
+            }))) {
                 int bestValue = 0;
                 Card bestCreature = null;
                 for (Card c : cards) {
@@ -818,7 +822,7 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public String chooseSomeType(String kindOfType, SpellAbility sa, Collection<String> validTypes, boolean isOptional) {
-        String chosen = ComputerUtil.chooseSomeType(player, kindOfType, sa, validTypes);
+        String chosen = LibraryWatch.decide(player, "which type?", () -> ComputerUtil.chooseSomeType(player, kindOfType, sa, validTypes));
         if (StringUtils.isBlank(chosen) && !validTypes.isEmpty()) {
             chosen = validTypes.iterator().next();
             System.err.println("AI has no idea how to choose " + kindOfType +", defaulting to arbitrary element: " + chosen);
@@ -1358,7 +1362,8 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public ColorSet chooseColors(String message, SpellAbility sa, int min, int max, ColorSet options) {
-        return ColorSet.fromNames(ComputerUtilCard.chooseColor(sa, min, max, options.stream().map(MagicColor.Color::getName).collect(Collectors.toList())));
+        return ColorSet.fromNames(LibraryWatch.decide(player, "which color?", () ->
+                ComputerUtilCard.chooseColor(sa, min, max, options.stream().map(MagicColor.Color::getName).collect(Collectors.toList()))));
     }
 
     /*

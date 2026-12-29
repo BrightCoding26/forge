@@ -15,6 +15,7 @@ import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
+import forge.game.card.LibraryWatch;
 import forge.game.cost.Cost;
 import forge.game.cost.CostPayLife;
 import forge.game.keyword.Keyword;
@@ -174,6 +175,13 @@ public final class LandPlanner {
      * @return the land the plan prefers, or null when the lands are too close to call (or nothing can be planned)
      */
     public static Card choose(final Player ai, final CardCollection playable, final Predicate<Card> entersTapped) {
+        if (playable != null) {
+            playable.forEach(LibraryWatch::seen);
+        }
+        return LibraryWatch.decide(ai, "which land first?", () -> chooseNow(ai, playable, entersTapped));
+    }
+
+    private static Card chooseNow(final Player ai, final CardCollection playable, final Predicate<Card> entersTapped) {
         if (playable == null || playable.size() < 2) {
             return null;
         }

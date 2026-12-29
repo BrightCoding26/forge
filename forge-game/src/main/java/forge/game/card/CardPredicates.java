@@ -90,10 +90,10 @@ public final class CardPredicates {
     }
 
     public static Predicate<Card> nameEquals(final String name) {
-        return c -> c.getName().equals(name);
+        return c -> c.isNamed(name);
     }
     public static Predicate<Card> nameNotEquals(final String name) {
-        return c -> !c.getName().equals(name);
+        return c -> !c.isNamed(name);
     }
 
     public static Predicate<Card> sharesNameWith(final Card name) {

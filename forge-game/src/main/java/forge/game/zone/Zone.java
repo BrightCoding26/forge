@@ -49,6 +49,8 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
     private final CardCollection cardList = new CardCollection();
     protected final ZoneType zoneType;
     protected final Game game;
+    /** Set on a library whose versions are compared (sim -simtwins), null everywhere else. */
+    private transient LibraryWatch watch;
 
     protected final transient ListMultimap<ZoneType, Card> cardsAddedThisTurn = MultimapBuilder.enumKeys(ZoneType.class).arrayListValues().build();
     protected final transient ListMultimap<ZoneType, Card> cardsAddedLastTurn = MultimapBuilder.enumKeys(ZoneType.class).arrayListValues().build();
@@ -70,6 +72,16 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
     }
 
     protected void onChanged() {
+    }
+
+    public final void setWatch(final LibraryWatch watch0) {
+        watch = watch0;
+    }
+
+    /** The cards to show: those of the zone, or while a decision is taken for another version of the deck, that version's. */
+    private CardCollection shown() {
+        final CardCollection other = watch == null ? null : watch.viewed(cardList);
+        return other == null ? cardList : other;
     }
 
     public Player getPlayer() { // generic zones like stack have no player associated
@@ -158,14 +170,17 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
    }
 
     public final boolean contains(final Card c) {
-        return cardList.contains(c);
+        return shown().contains(c);
     }
 
     public final boolean contains(final Predicate<Card> condition) {
-        return cardList.anyMatch(condition);
+        return shown().anyMatch(condition);
     }
 
     public void remove(final Card c) {
+        if (watch != null) {
+            watch.left(c);
+        }
         if (cardList.remove(c)) {
             onChanged();
             game.fireEvent(new GameEventZone(zoneType, getPlayer(), EventValueChangeType.Removed, c));
@@ -178,6 +193,9 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
             c.setZone(this);
             cardList.add(c);
         }
+        if (watch != null) {
+            watch.kept(cardList);
+        }
         onChanged();
         game.fireEvent(new GameEventZone(zoneType, getPlayer(), EventValueChangeType.ComplexUpdate, null));
     }
@@ -185,6 +203,9 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
     public final void removeAllCards(boolean forcedWithoutEvents) {
         if (forcedWithoutEvents) {
             cardList.clear();
+            if (watch != null) {
+                watch.kept(cardList);
+            }
         } else {
             for (Card c : cardList) {
                 remove(c);
@@ -209,7 +230,7 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
     }
 
     public final Card get(final int index) {
-        return cardList.get(index);
+        return shown().get(index);
     }
 
     public final CardCollectionView getCards() {
@@ -217,7 +238,7 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
     }
 
     public CardCollectionView getCards(final boolean filter) {
-        return cardList; // Non-Battlefield PlayerZones don't care about the filter
+        return shown(); // Non-Battlefield PlayerZones don't care about the filter
     }
 
     public final boolean isEmpty() {
@@ -257,7 +278,7 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
 
     @Override
     public Iterator<Card> iterator() {
-        return cardList.iterator();
+        return shown().iterator();
     }
 
     public void shuffle() {

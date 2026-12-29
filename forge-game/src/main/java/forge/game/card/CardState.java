@@ -135,6 +135,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public CardStateView getView() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            card.watch.changed(card, "getView");
+        }
         return view;
     }
 
@@ -143,6 +146,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final String getName() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getName", s -> s.getName());
+        }
         return name;
     }
     public final void setName(final String name0) {
@@ -151,15 +157,21 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public CardStateName getStateName() {
-        return this.getView().getState();
+        return view.getState();
     }
 
     @Override
     public String toString() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "toString", s -> s.toString());
+        }
         return name + " (" + view.getState() + ")";
     }
 
     public CardTypeView getTypeWithChanges() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getTypeWithChanges", s -> s.getTypeWithChanges());
+        }
         return Objects.requireNonNullElse(this.changedType, getType());
     }
 
@@ -171,6 +183,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final CardTypeView getType() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getType", s -> s.getType());
+        }
         return type;
     }
     public final void addType(String type0) {
@@ -222,6 +237,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final ManaCost getManaCost() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getManaCost", s -> s.getManaCost());
+        }
         return manaCost;
     }
     public final void setManaCost(final ManaCost manaCost0) {
@@ -284,10 +302,16 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public ManaCost getPerpetualAdjustedManaCost() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getPerpetualAdjustedManaCost", s -> s.getPerpetualAdjustedManaCost());
+        }
         return perpetualAdjustedManaCost == null ? getManaCost() : perpetualAdjustedManaCost;
     }
 
     public final ColorSet getColor() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getColor", s -> s.getColor());
+        }
         return color;
     }
     public final void addColor(final ColorSet color) {
@@ -300,6 +324,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public String getOracleText() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getOracleText", s -> s.getOracleText());
+        }
         return oracleText;
     }
     public void setOracleText(final String oracleText) {
@@ -308,6 +335,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public String getFunctionalVariantName() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getFunctionalVariantName", s -> s.getFunctionalVariantName());
+        }
         return functionalVariantName;
     }
     public void setFunctionalVariantName(String functionalVariantName) {
@@ -318,6 +348,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public String getFlavorName() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getFlavorName", s -> s.getFlavorName());
+        }
         return flavorName;
     }
     public void setFlavorName(String flavorName) {
@@ -326,6 +359,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final int getBasePower() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getBasePower", s -> s.getBasePower());
+        }
         return basePower;
     }
     public final void setBasePower(final int basePower0) {
@@ -335,6 +371,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final int getBaseToughness() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getBaseToughness", s -> s.getBaseToughness());
+        }
         return baseToughness;
     }
     public final void setBaseToughness(final int baseToughness0) {
@@ -345,9 +384,15 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
 
     // values that are printed on card
     public final String getBasePowerString() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getBasePowerString", s -> s.getBasePowerString());
+        }
         return basePowerString;
     }
     public final String getBaseToughnessString() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getBaseToughnessString", s -> s.getBaseToughnessString());
+        }
         return baseToughnessString;
     }
 
@@ -360,10 +405,16 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final boolean hasPrintedPT() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasPrintedPT", s -> s.hasPrintedPT());
+        }
         return !StringUtils.isEmpty(basePowerString) || !StringUtils.isEmpty(baseToughnessString);
     }
 
     public String getBaseLoyalty() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getBaseLoyalty", s -> s.getBaseLoyalty());
+        }
         return baseLoyalty;
     }
     public final void setBaseLoyalty(final String string) {
@@ -371,13 +422,21 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         view.updateLoyalty(this);
     }
 
-    public String getBaseDefense() { return baseDefense; }
+    public String getBaseDefense() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getBaseDefense", s -> s.getBaseDefense());
+        }
+        return baseDefense;
+    }
     public final void setBaseDefense(final String string) {
         baseDefense = string;
         view.updateDefense(this);
     }
 
     public Set<Integer> getAttractionLights() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getAttractionLights", s -> s.getAttractionLights());
+        }
         return this.attractionLights;
     }
     public final void setAttractionLights(Set<Integer> attractionLights) {
@@ -386,10 +445,16 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final KeywordCollection getCachedKeywords() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getCachedKeywords", s -> s.getCachedKeywords());
+        }
         return cachedKeywords;
     }
 
     public final Collection<KeywordInterface> getCachedKeyword(final Keyword keyword) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getCachedKeyword", s -> s.getCachedKeyword(keyword));
+        }
         return cachedKeywords.getValues(keyword);
     }
 
@@ -398,16 +463,28 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final boolean hasKeyword(Keyword key) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasKeyword", s -> s.hasKeyword(key));
+        }
         return cachedKeywords.contains(key);
     }
 
     public final Collection<KeywordInterface> getIntrinsicKeywords() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getIntrinsicKeywords", s -> s.getIntrinsicKeywords());
+        }
         return intrinsicKeywords.getValues();
     }
     public final boolean hasIntrinsicKeyword(String k) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasIntrinsicKeyword", s -> s.hasIntrinsicKeyword(k));
+        }
         return intrinsicKeywords.contains(k);
     }
     public final boolean hasIntrinsicKeyword(Keyword k) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasIntrinsicKeyword", s -> s.hasIntrinsicKeyword(k));
+        }
         return intrinsicKeywords.contains(k);
     }
     public final void setIntrinsicKeywords(final Iterable<KeywordInterface> intrinsicKeyword0, final boolean lki) {
@@ -465,6 +542,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final FCollectionView<SpellAbility> getSpellAbilities() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getSpellAbilities", s -> s.getSpellAbilities());
+        }
         FCollection<SpellAbility> newCol = new FCollection<>();
         updateSpellAbilities(newCol);
         newCol.addAll(abilities);
@@ -472,6 +552,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         return newCol;
     }
     public final FCollectionView<SpellAbility> getManaAbilities() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getManaAbilities", s -> s.getManaAbilities());
+        }
         FCollection<SpellAbility> newCol = new FCollection<>();
         updateSpellAbilities(newCol);
         newCol.addAll(abilities);
@@ -480,6 +563,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         return newCol;
     }
     public final FCollectionView<SpellAbility> getNonManaAbilities() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getNonManaAbilities", s -> s.getNonManaAbilities());
+        }
         FCollection<SpellAbility> newCol = new FCollection<>();
         updateSpellAbilities(newCol);
         newCol.addAll(abilities);
@@ -550,6 +636,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public SpellAbility getLandManaForColor(MagicColor.Color c) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getLandManaForColor", s -> s.getLandManaForColor(c));
+        }
         return landManaAbilities.computeIfAbsent(c, a -> {
             String abString  = "AB$ Mana | Cost$ T | Produced$ " + a.getShortName() +
                     " | Secondary$ True | SpellDescription$ Add " + a.getSymbol() + ".";
@@ -559,7 +648,12 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         });
     }
 
-    public List<LandTraitChanges> getLandTraitChanges() { return this.landTraitChanges; }
+    public List<LandTraitChanges> getLandTraitChanges() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getLandTraitChanges", s -> s.getLandTraitChanges());
+        }
+        return this.landTraitChanges;
+    }
 
     record LandTraitChanges(CardState state) implements ICardTraitChanges, IKeywordsChange
     {
@@ -619,13 +713,22 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final Iterable<SpellAbility> getIntrinsicSpellAbilities() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getIntrinsicSpellAbilities", s -> s.getIntrinsicSpellAbilities());
+        }
         return IterableUtil.filter(getSpellAbilities(), CardTraitBase::isIntrinsic);
     }
 
     public final SpellAbility getFirstAbility() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getFirstAbility", s -> s.getFirstAbility());
+        }
         return Iterables.getFirst(getIntrinsicSpellAbilities(), null);
     }
     public final SpellAbility getFirstSpellAbility() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getFirstSpellAbility", s -> s.getFirstSpellAbility());
+        }
         if (this.card.getCastSA() != null) {
             return this.card.getCastSA();
         }
@@ -633,6 +736,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final SpellAbility getFirstSpellAbilityWithFallback() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getFirstSpellAbilityWithFallback", s -> s.getFirstSpellAbilityWithFallback());
+        }
         SpellAbility sa = getFirstSpellAbility();
         CardTypeView type = getTypeWithChanges();
         if (sa != null || type.isLand()) {
@@ -649,6 +755,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final SpellAbility getAuraSpell() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getAuraSpell", s -> s.getAuraSpell());
+        }
         CardTypeView type = getTypeWithChanges();
         if (!type.isAura()) {
             return null;
@@ -679,9 +788,15 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final boolean hasSpellAbility(final SpellAbility sa) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasSpellAbility", s -> s.hasSpellAbility(sa));
+        }
         return getSpellAbilities().contains(sa);
     }
     public final boolean hasSpellAbility(final int id) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasSpellAbility", s -> s.hasSpellAbility(id));
+        }
         for (SpellAbility sa : getSpellAbilities()) {
             if (id == sa.getId()) {
                 return true;
@@ -695,6 +810,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final FCollectionView<Trigger> getTriggers() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getTriggers", s -> s.getTriggers());
+        }
         FCollection<Trigger> result = new FCollection<>(triggers);
         if (getStateName().equals(CardStateName.Original)) {
             if (getCard().hasState(CardStateName.LeftSplit))
@@ -707,10 +825,16 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final boolean hasTrigger(final Trigger t) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasTrigger", s -> s.hasTrigger(t));
+        }
         return getTriggers().contains(t);
     }
 
     public final boolean hasTrigger(final int id) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasTrigger", s -> s.hasTrigger(id));
+        }
         for (final Trigger t : getTriggers()) {
             if (id == t.getId()) {
                 return true;
@@ -731,6 +855,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
      * (land type changes), and the keyword collection.
      */
     public final FCollectionView<StaticAbility> getStaticAbilities() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getStaticAbilities", s -> s.getStaticAbilities());
+        }
         final Object traits = FSnapshotTable.versionOf(card.getChangedCardTraits());
         final Object traitsByText = FSnapshotTable.versionOf(card.getChangedCardTraitsByText());
         if (traits == null || traitsByText == null) {
@@ -821,6 +948,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public FCollectionView<ReplacementEffect> getReplacementEffects() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getReplacementEffects", s -> s.getReplacementEffects());
+        }
         return getReplacementEffects(true);
     }
     /**
@@ -828,6 +958,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
      * hidden inputs (type flags, counters, ...) are evaluated on every read as a small bitmask and compared.
      */
     public FCollectionView<ReplacementEffect> getReplacementEffects(boolean rulesHost) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getReplacementEffects", s -> s.getReplacementEffects(rulesHost));
+        }
         final Object traits = FSnapshotTable.versionOf(card.getChangedCardTraits());
         final Object traitsByText = FSnapshotTable.versionOf(card.getChangedCardTraitsByText());
         if (traits == null || traitsByText == null) {
@@ -960,13 +1093,22 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final boolean hasReplacementEffect(final ReplacementEffect re) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasReplacementEffect", s -> s.hasReplacementEffect(re));
+        }
         return getReplacementEffects().contains(re);
     }
     public final boolean hasReplacementEffect(final int id) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasReplacementEffect", s -> s.hasReplacementEffect(id));
+        }
         return getReplacementEffect(id) != null;
     }
 
     public final ReplacementEffect getReplacementEffect(final int id) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getReplacementEffect", s -> s.getReplacementEffect(id));
+        }
         for (final ReplacementEffect r : getReplacementEffects()) {
             if (id == r.getId()) {
                 return r;
@@ -976,18 +1118,27 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public ReplacementEffect getLoyaltyRep() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getLoyaltyRep", s -> s.getLoyaltyRep());
+        }
         if (loyaltyRep == null) {
             loyaltyRep = CardFactoryUtil.makeEtbCounter("etbCounter:LOYALTY:" + this.baseLoyalty, this, true);
         }
         return loyaltyRep;
     }
     public ReplacementEffect getDefenseRep() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getDefenseRep", s -> s.getDefenseRep());
+        }
         if (defenseRep == null) {
             defenseRep = CardFactoryUtil.makeEtbCounter("etbCounter:DEFENSE:" + this.baseDefense, this, true);
         }
         return defenseRep;
     }
     public ReplacementEffect getSagaRep() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getSagaRep", s -> s.getSagaRep());
+        }
         if (sagaRep == null) {
             sagaRep = CardFactoryUtil.makeEtbCounter("etbCounter:LORE:1", this, true);
         }
@@ -1007,11 +1158,17 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
 
     @Override
     public final Map<String, String> getSVars() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getSVars", s -> s.getSVars());
+        }
         return sVars;
     }
 
     @Override
     public final String getSVar(final String var) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getSVar", s -> s.getSVar(var));
+        }
         if (sVars.containsKey(var)) {
             return sVars.get(var);
         }
@@ -1020,6 +1177,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
 
     @Override
     public final boolean hasSVar(final String var) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasSVar", s -> s.hasSVar(var));
+        }
         if (var == null) {
             return false;
         }
@@ -1217,6 +1377,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public CardRarity getRarity() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getRarity", s -> s.getRarity());
+        }
         return rarity;
     }
     public void setRarity(CardRarity rarity0) {
@@ -1225,6 +1388,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public String getSetCode() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getSetCode", s -> s.getSetCode());
+        }
         return setCode;
     }
     public void setSetCode(String setCode0) {
@@ -1233,6 +1399,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final String getImageKey() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getImageKey", s -> s.getImageKey());
+        }
         return imageKey;
     }
     public final void setImageKey(final String imageFilename0) {
@@ -1245,10 +1414,16 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
      */
     @Override
     public boolean hasProperty(String property, Player sourceController, Card source, CardTraitBase spellAbility) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasProperty", s -> s.hasProperty(property, sourceController, source, spellAbility));
+        }
         return CardStateProperty.hasProperty(this, sourceController, source, property, spellAbility);
     }
 
     public ImmutableList<CardTraitBase> getTraits() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getTraits", s -> s.getTraits());
+        }
         return ImmutableList.<CardTraitBase>builder()
                 .addAll(abilities)
                 .addAll(triggers)
@@ -1283,10 +1458,16 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public final boolean hasChapter() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "hasChapter", s -> s.hasChapter());
+        }
         return getTriggers().anyMatch(Trigger::isChapter);
     }
 
     public final int getFinalChapterNr() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getFinalChapterNr", s -> s.getFinalChapterNr());
+        }
         int n = 0;
         for (final Trigger t : getTriggers()) {
             if (t.isChapter()) {
@@ -1297,12 +1478,18 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public SpellAbility getManifestUp() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getManifestUp", s -> s.getManifestUp());
+        }
         if (this.manifestUp == null) {
             manifestUp = CardFactoryUtil.abilityTurnFaceUp(this, new Cost(this.getManaCost(), true), "ManifestUp", "Unmanifest", "manacost");
         }
         return manifestUp;
     }
     public SpellAbility getCloakUp() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getCloakUp", s -> s.getCloakUp());
+        }
         if (this.cloakUp == null) {
             cloakUp = CardFactoryUtil.abilityTurnFaceUp(this, new Cost(this.getManaCost(), true), "CloakUp", "Uncloak", "manacost");
         }
@@ -1310,11 +1497,17 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     public SpellAbility getAbilityForTrigger(String svar) {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getAbilityForTrigger", s -> s.getAbilityForTrigger(svar));
+        }
         return abilityForTrigger.computeIfAbsent(svar, s -> AbilityFactory.getAbility(getCard(), s, this));
     }
 
     @Override
     public String getTranslationKey() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getTranslationKey", s -> s.getTranslationKey());
+        }
         String displayName = flavorName == null ? name : flavorName;
         if(StringUtils.isNotEmpty(functionalVariantName))
             return displayName + " $" + functionalVariantName;
@@ -1323,15 +1516,24 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
 
     @Override
     public String getUntranslatedType() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getUntranslatedType", s -> s.getUntranslatedType());
+        }
         return getType().toString();
     }
 
     @Override
     public String getTranslatedName() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "getTranslatedName", s -> s.getTranslatedName());
+        }
         return CardTranslation.getTranslatedName(this);
     }
 
     public boolean isWorthy() {
+        if (card != null && card.watch != null && card.watch.asking()) {
+            return card.watch.answer(this, "isWorthy", s -> s.isWorthy());
+        }
         CardTypeView type = getTypeWithChanges();
         if (!type.isCreature() || !type.isLegendary() || type.hasSubtype("Villain")) {
             return false;

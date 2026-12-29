@@ -10,6 +10,7 @@ import forge.deck.DeckSection;
 import forge.game.ability.AbilityKey;
 import forge.game.card.Card;
 import forge.game.card.CardCollectionView;
+import forge.game.card.LibraryWatch;
 import forge.game.event.Event;
 import forge.game.event.GameEventAddLog;
 import forge.game.event.GameEventAnteCardsSelected;
@@ -70,6 +71,16 @@ public class Match {
         }
         lastOutcome = finished.getOutcome();
         gameOutcomes.put(finished.getId(), finished.getOutcome());
+    }
+
+    private boolean laterGame;
+
+    /**
+     * Says that the next game is not the first of its batch although none was played before it, so that it is set up
+     * as it would have been after the games that were left out.
+     */
+    public void setLaterGame(final boolean later) {
+        laterGame = later;
     }
 
     public Game createGame() {
@@ -265,6 +276,17 @@ public class Match {
         return ordered;
     }
 
+    /** The cards of a main deck by slot, as {@code slotOrder} names them. */
+    public static List<PaperCard> bySlot(CardPool section, List<String> slotOrder) {
+        final List<PaperCard> out = new ArrayList<>();
+        for (final Entry<PaperCard, Integer> e : inSlotOrder(section, slotOrder)) {
+            for (int i = 0; i < e.getValue(); i++) {
+                out.add(e.getKey());
+            }
+        }
+        return out;
+    }
+
     /** A card's name as a deck file may write it: the front half of "Fire // Ice". */
     public static String slotName(String name) {
         int split = name.indexOf(" // ");
@@ -284,7 +306,7 @@ public class Match {
         final FCollectionView<Player> players = game.getPlayers();
         final List<RegisteredPlayer> playersConditions = game.getMatch().getPlayers();
 
-        boolean isFirstGame = gameOutcomes.isEmpty();
+        boolean isFirstGame = gameOutcomes.isEmpty() && !laterGame;
         boolean canSideBoard = !isFirstGame && rules.getGameType().isSideboardingAllowed();
         // Only allow this if feature flag is on AND for certain match types
         boolean sideboardForAIs = rules.getSideboardForAI() &&
@@ -384,6 +406,10 @@ public class Match {
             }
 
             preparePlayerZone(player, ZoneType.Library, myDeck.getLeft().getMain(), psc.useRandomFoil(), psc.getLibraryOrder());
+            if (psc.getTwins() != null) {
+                final PlayerZone library = player.getZone(ZoneType.Library);
+                LibraryWatch.start(library, new ArrayList<>(library.getCards()), psc.getTwins(), player);
+            }
             if (myDeck.getLeft().has(DeckSection.Sideboard)) {
                 preparePlayerZone(player, ZoneType.Sideboard, myDeck.getLeft().get(DeckSection.Sideboard), psc.useRandomFoil());
 

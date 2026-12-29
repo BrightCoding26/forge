@@ -6,6 +6,7 @@ import java.util.function.Predicate;
 import forge.ai.ComputerUtilMana;
 import forge.ai.NamedDiscard;
 import forge.ai.RunawayLoop;
+import forge.game.card.LibraryWatch;
 import forge.game.cost.CostSacrifice;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
@@ -69,6 +70,10 @@ public final class AlurenPlan {
     }
 
     public static boolean isAlurenDeck(final Player ai) {
+        return LibraryWatch.decide(ai, "Aluren deck?", () -> isAlurenDeckNow(ai));
+    }
+
+    private static boolean isAlurenDeckNow(final Player ai) {
         boolean aluren = false;
         boolean harpy = false;
         boolean acererak = false;

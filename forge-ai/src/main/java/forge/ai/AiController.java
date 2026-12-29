@@ -335,7 +335,7 @@ public class AiController {
 
         all.addAll(player.getCardsIn(ZoneType.Exile));
         all.addAll(player.getCardsIn(ZoneType.Graveyard));
-        if (!ccvPlayerLibrary.isEmpty()) {
+        if (!ccvPlayerLibrary.isEmpty() && !ComputerUtilAbility.isSurelyNoCounter(ccvPlayerLibrary.get(0), player)) {
             all.add(ccvPlayerLibrary.get(0));
         }
 
@@ -3766,6 +3766,7 @@ public class AiController {
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
             e.printStackTrace();
             if (e instanceof TimeoutException) {
+                AITimeoutTracker.noteExpired();
                 // log where the eval thread currently is - each timeout doubles as a
                 // profiler sample for diagnosing remaining AI slowdowns from user logs
                 StringBuilder sb = new StringBuilder("AI eval thread at timeout:");

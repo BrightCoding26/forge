@@ -1356,7 +1356,12 @@ public class Player extends GameEntity implements Comparable<Player> {
         return zones.get(zone);
     }
     public void updateZoneForView(PlayerZone zone) {
-        view.updateZone(zone);
+        LibraryWatch.pause(); // for show only
+        try {
+            view.updateZone(zone);
+        } finally {
+            LibraryWatch.resume();
+        }
     }
 
     public void updateAllZonesForView() {
@@ -3189,6 +3194,9 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         for (final Card c : List.copyOf(getCardsIn(ZoneType.Library))) { //Copy the list so ChangeZone effects don't trigger concurrent modification.
+            if (!LibraryWatch.ask(c, "acts from the opening deck", Player::actsFromOpeningDeck)) {
+                continue;
+            }
             for (KeywordInterface inst : c.getKeywords()) {
                 String kw = inst.getOriginal();
                 if (kw.startsWith("MayEffectFromOpeningDeck")) {
@@ -3202,6 +3210,15 @@ public class Player extends GameEntity implements Comparable<Player> {
                 }
             }
         }
+    }
+
+    private static boolean actsFromOpeningDeck(final Card c) {
+        for (final KeywordInterface inst : c.getKeywords()) {
+            if (inst.getOriginal().startsWith("MayEffectFromOpeningDeck")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void runStartGameScripts() {

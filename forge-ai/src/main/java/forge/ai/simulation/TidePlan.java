@@ -7,6 +7,7 @@ import java.util.Set;
 
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.LibraryWatch;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 
@@ -69,6 +70,10 @@ public final class TidePlan {
 
     /** A deck with High Tide and a finisher somewhere among the cards the AI owns (sideboard included: Cunning Wish). */
     public static boolean isTideDeck(final Player ai) {
+        return LibraryWatch.decide(ai, "High Tide deck?", () -> isTideDeckNow(ai));
+    }
+
+    private static boolean isTideDeckNow(final Player ai) {
         boolean tide = false;
         boolean finisher = false;
         for (final Card c : ai.getCardsIn(ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Battlefield,

@@ -2476,6 +2476,11 @@ public class ComputerUtil {
     }
 
     public static boolean scryWillMoveCardToBottomOfLibrary(Player player, Card c) {
+        LibraryWatch.seen(c);
+        return LibraryWatch.decide(player, "scry to the bottom?", () -> scryWillMoveCardToBottomOfLibraryNow(player, c));
+    }
+
+    private static boolean scryWillMoveCardToBottomOfLibraryNow(Player player, Card c) {
         boolean bottom = false;
 
         // AI profile-based toggles

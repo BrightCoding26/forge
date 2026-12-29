@@ -20,6 +20,7 @@ package forge.game.zone;
 import com.google.common.collect.Iterables;
 import forge.game.card.Card;
 import forge.game.card.CardLists;
+import forge.game.card.LibraryWatch;
 import forge.game.card.CardPlayOption;
 import forge.game.keyword.Keyword;
 import forge.game.player.Player;
@@ -47,6 +48,10 @@ public class PlayerZone extends Zone {
     private final class OwnCardsActivationFilter implements Predicate<Card> {
         @Override
         public boolean test(final Card c) {
+            return LibraryWatch.ask(c, "playable from " + zoneType, this::isActivatable);
+        }
+
+        private boolean isActivatable(final Card c) {
             if (c.mayPlayerLook(c.getController())) {
                 return true;
             }

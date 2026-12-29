@@ -7,6 +7,7 @@ import java.util.List;
 import forge.ai.ComputerUtilCard;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.LibraryWatch;
 import forge.game.player.Player;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
@@ -29,6 +30,10 @@ public final class PodPlan {
 
     /** A deck with Birthing Pod among the cards the AI owns. */
     public static boolean isPodDeck(final Player ai) {
+        return LibraryWatch.decide(ai, "Birthing Pod deck?", () -> isPodDeckNow(ai));
+    }
+
+    private static boolean isPodDeckNow(final Player ai) {
         for (final Card c : ai.getCardsIn(ZoneType.Hand, ZoneType.Library, ZoneType.Battlefield, ZoneType.Graveyard)) {
             if (c.getName().equals(POD)) {
                 return true;

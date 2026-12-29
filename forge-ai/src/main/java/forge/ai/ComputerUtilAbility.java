@@ -17,6 +17,7 @@ import forge.game.Game;
 import forge.game.GameActionUtil;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
+import forge.game.card.LibraryWatch;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
@@ -62,7 +63,10 @@ public class ComputerUtilAbility {
         final CardCollection landsNotInHand = new CardCollection(player.getCardsIn(ZoneType.Graveyard));
         landsNotInHand.addAll(game.getCardsIn(ZoneType.Exile));
         if (!player.getCardsIn(ZoneType.Library).isEmpty()) {
-            landsNotInHand.add(player.getCardsIn(ZoneType.Library).get(0));
+            final Card top = player.getCardsIn(ZoneType.Library).get(0);
+            if (!isSurelyNotPlayable(top, player)) {
+                landsNotInHand.add(top);
+            }
         }
         for (final Card crd : landsNotInHand) {
             if (!(crd.hasPlayableLandFace() || (crd.isFaceDown() && crd.getState(CardStateName.Original).getType().isLand()))) {
@@ -75,13 +79,57 @@ public class ComputerUtilAbility {
         return landList;
     }
 
+    /**
+     * Whether this card on top of a library can be left out of what the player could play. Such a card is refused later
+     * anyway, for its zone, and before anything else is asked. So this only matters while other versions of the deck are
+     * compared (see LibraryWatch): a card that nobody could play is then not looked at any further.
+     */
+    private static boolean isSurelyNotPlayable(final Card top, final Player player) {
+        return LibraryWatch.isWatched(top)
+                && !LibraryWatch.ask(top, "playable from the library?", c -> maybePlayable(c, player));
+    }
+
+    /** The same for the list of permanents that counter a spell as they enter: a card that may do that is looked at too. */
+    static boolean isSurelyNoCounter(final Card top, final Player player) {
+        return LibraryWatch.isWatched(top) && !LibraryWatch.ask(top, "a counterspell from the library?", c -> {
+            if (maybePlayable(c, player) || !c.getReplacementEffects().isEmpty()) {
+                return true;
+            }
+            for (final Trigger t : c.getTriggers()) {
+                final String effect = c.getSVar(t.getParamOrDefault("Execute", ""));
+                if (t.getMode() == TriggerType.ChangesZone && (effect.isEmpty() || (effect + " ").contains("$ Counter "))) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+    private static boolean maybePlayable(final Card c, final Player player) {
+        if (c.isFaceDown() || !c.mayPlay(player).isEmpty()) {
+            return true;
+        }
+        for (final CardStateName state : c.getStates()) {
+            for (final SpellAbility sa : c.getState(state).getSpellAbilities()) {
+                final ZoneType from = sa.getRestrictions().getZone();
+                if (from == null || from == ZoneType.Library || sa.hasParam("AdditionalActivationZone")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public static CardCollection getAvailableCards(final Game game, final Player player) {
         CardCollection all = new CardCollection(player.getCardsIn(ZoneType.Hand));
 
         all.addAll(player.getCardsIn(ZoneType.Graveyard));
         for (Player p : game.getPlayers()) {
             if (!p.getCardsIn(ZoneType.Library).isEmpty()) {
-                all.add(p.getCardsIn(ZoneType.Library).get(0));
+                final Card top = p.getCardsIn(ZoneType.Library).get(0);
+                if (!isSurelyNotPlayable(top, player)) {
+                    all.add(top);
+                }
             }
         }
         all.addAll(IterableUtil.filter(player.getCardsIn(ZoneType.Command), c -> !c.isImmutable() || c.isEmblem()

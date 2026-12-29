@@ -11,6 +11,7 @@ import forge.ai.ComputerUtilMana;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.LibraryWatch;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
@@ -156,6 +157,10 @@ public final class ElfLoop {
     }
 
     private static boolean owns(final Player ai, final String name) {
+        return LibraryWatch.decide(ai, "owns a combo card?", () -> ownsNow(ai, name));
+    }
+
+    private static boolean ownsNow(final Player ai, final String name) {
         for (final Card c : ai.getCardsIn(ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Battlefield,
                 ZoneType.Sideboard)) {
             if (c.getName().equals(name)) {

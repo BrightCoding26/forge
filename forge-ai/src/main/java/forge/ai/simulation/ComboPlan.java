@@ -13,6 +13,7 @@ import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
 import forge.game.card.CounterEnumType;
 import forge.game.card.CounterType;
+import forge.game.card.LibraryWatch;
 import forge.game.cost.CostDiscard;
 import forge.game.cost.CostPayLife;
 import forge.game.cost.CostExile;
@@ -602,6 +603,10 @@ public final class ComboPlan {
      * payoff is waiting in the library ({@link #wantsCyclingPriority}).
      */
     public boolean isMassReanimationDeck(final Player ai) {
+        return LibraryWatch.decide(ai, "mass reanimation deck?", () -> isMassReanimationDeckNow(ai));
+    }
+
+    private boolean isMassReanimationDeckNow(final Player ai) {
         if (ai == null) {
             return false;
         }

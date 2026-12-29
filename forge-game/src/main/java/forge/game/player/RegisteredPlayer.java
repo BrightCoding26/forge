@@ -125,6 +125,14 @@ public class RegisteredPlayer {
     public void setLibraryOrder(List<String> order) {
         libraryOrder = order;
     }
+    /** Other versions of the deck, each as its main deck by slot, to be compared with it while it plays; or null. */
+    private List<List<PaperCard>> twins;
+    public List<List<PaperCard>> getTwins() {
+        return twins;
+    }
+    public void setTwins(List<List<PaperCard>> twins0) {
+        twins = twins0;
+    }
     public String getPlantCard() {
         return plantCard;
     }

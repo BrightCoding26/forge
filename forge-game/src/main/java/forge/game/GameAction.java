@@ -2632,7 +2632,7 @@ public class GameAction {
         do {
             List<Card> ploys = CardLists.filter(takesAction.getCardsIn(ZoneType.Command), input -> input.getName().equals("Emissary's Ploy"));
             CardCollectionView all = CardLists.filterControlledBy(game.getCardsInGame(), takesAction);
-            List<Card> spires = CardLists.filter(all, input -> input.getName().equals("Cryptic Spires"));
+            List<Card> spires = CardLists.filter(all, input -> input.isNamed("Cryptic Spires"));
 
             int chosen = 1;
             List<Integer> cmc = Lists.newArrayList(1, 2, 3);

@@ -25,6 +25,7 @@ import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardPredicates;
 import forge.game.card.CounterType;
+import forge.game.card.LibraryWatch;
 import forge.game.cost.CostExert;
 import forge.game.cost.CostPart;
 import forge.game.cost.CostPartMana;
@@ -144,6 +145,11 @@ public final class OpeningHand {
 
     /** Whether to keep the hand; {@code cardsToReturn} are what the mulligan rule makes the player put back. */
     public static boolean keep(final Player ai, final CardCollectionView hand, final int cardsToReturn,
+                               final boolean onPlay, final DeckPlan plan, final int mulliganThreshold) {
+        return LibraryWatch.decide(ai, "keep this hand?", () -> keepNow(ai, hand, cardsToReturn, onPlay, plan, mulliganThreshold));
+    }
+
+    private static boolean keepNow(final Player ai, final CardCollectionView hand, final int cardsToReturn,
                                final boolean onPlay, final DeckPlan plan, final int mulliganThreshold) {
         final int finalSize = hand.size() - cardsToReturn;
         if (finalSize < mulliganThreshold || hand.isEmpty()) {
@@ -589,6 +595,11 @@ public final class OpeningHand {
 
     /** The cards to put on the bottom so that the rest scores best (London mulligan). */
     public static CardCollection toBottom(final Player ai, final CardCollectionView hand, final int count,
+                                          final boolean onPlay, final DeckPlan plan) {
+        return LibraryWatch.decide(ai, "mulligan to the bottom", () -> toBottomNow(ai, hand, count, onPlay, plan));
+    }
+
+    private static CardCollection toBottomNow(final Player ai, final CardCollectionView hand, final int count,
                                           final boolean onPlay, final DeckPlan plan) {
         return bottom(ai, hand, count, onPlay, plan, new Library(ai));
     }

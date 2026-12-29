@@ -31,6 +31,9 @@ public class CardCopyService {
     }
 
     public CardCopyService(Card copyFrom, Game toGame) {
+        if (copyFrom != null && copyFrom.watch != null) {
+            copyFrom.watch.changed(copyFrom, "copied");
+        }
         this.copyFrom = copyFrom;
         this.toGame = toGame;
     }
@@ -118,6 +121,9 @@ public class CardCopyService {
     }
 
     public static Card copyStats(final Card in, final Player newOwner, boolean assignNewId) {
+        if (in.watch != null) {
+            in.watch.changed(in, "copied");
+        }
         int id = in.getId();
         if (assignNewId) {
             id = newOwner == null ? 0 : newOwner.getGame().nextCardId();

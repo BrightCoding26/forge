@@ -94,6 +94,10 @@ import static java.lang.Math.max;
  * @version $Id$
  */
 public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITranslatable {
+    /** Set while the card lies in a library whose versions are compared (sim -simtwins); slot is its place in the deck. */
+    LibraryWatch watch;
+    int slot;
+
     private Game game;
     private final IPaperCard paperCard;
 
@@ -498,6 +502,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public CardStateName getAlternateStateName() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "getAlternateStateName", c -> c.getAlternateStateName());
+        }
         if (hasAlternateState()) {
             if (isSplitCard()) {
                 return currentStateName == CardStateName.RightSplit ? CardStateName.LeftSplit : CardStateName.RightSplit;
@@ -516,6 +523,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public CardState getAlternateState() {
+        if (watch != null && watch.asking()) {
+            watch.answer(this, "getAlternateState", c -> c.getAlternateStateName());
+        }
         if (hasAlternateState() || isFaceDown()) {
             return states.get(getAlternateStateName());
         }
@@ -523,6 +533,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public CardState getState(final CardStateName state) {
+        if (watch != null && watch.asking()) {
+            watch.answer(this, "getState", c -> c.hasState(state));
+        }
         if (state == CardStateName.FaceDown) {
             return getFaceDownState();
         }
@@ -534,6 +547,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public boolean hasState(final CardStateName state) {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "hasState", c -> c.hasState(state));
+        }
         if (state == CardStateName.FaceDown || state == CardStateName.EmptyRoom) {
             return true;
         }
@@ -545,6 +561,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public CardState getOriginalState(final CardStateName state) {
+        if (watch != null && watch.asking()) {
+            watch.answer(this, "getOriginalState", c -> c.hasState(state));
+        }
         if (state == CardStateName.FaceDown) {
             return getFaceDownState();
         }
@@ -568,6 +587,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public boolean changeToState(final CardStateName state) {
+        if (watch != null) {
+            watch.changed(this, "changeToState");
+        }
         if (hasState(state)) {
             return setState(state, true);
         }
@@ -575,9 +597,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public boolean setState(final CardStateName state, boolean updateView) {
+        if (watch != null) {
+            watch.changed(this, "setState");
+        }
         return setState(state, updateView, false);
     }
     public boolean setState(final CardStateName state, boolean updateView, boolean forceUpdate) {
+        if (watch != null) {
+            watch.changed(this, "setState");
+        }
         // faceDown has higher priority over clone states
         // while text change states doesn't apply while the card is faceDown
         if (state != CardStateName.FaceDown && state != CardStateName.EmptyRoom) {
@@ -635,6 +663,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public Set<CardStateName> getStates() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "getStates", c -> c.getStates());
+        }
         return states.keySet();
     }
 
@@ -644,11 +675,17 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     // use by CopyPermanent
     public void setStates(Map<CardStateName, CardState> map) {
+        if (watch != null) {
+            watch.changed(this, "setStates");
+        }
         states.clear();
         states.putAll(map);
     }
 
     public final void addAlternateState(final CardStateName state, final boolean updateView) {
+        if (watch != null) {
+            watch.changed(this, "addAlternateState");
+        }
         states.put(state, new CardState(this, state));
         if (updateView) {
             updateStateForView();
@@ -656,6 +693,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void clearStates(final CardStateName state, boolean updateView) {
+        if (watch != null) {
+            watch.changed(this, "clearStates");
+        }
         if (states.remove(state) == null) {
             return;
         }
@@ -668,6 +708,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public boolean changeCardState(final String mode, final String customState, final SpellAbility cause) {
+        if (watch != null) {
+            watch.changed(this, "changeCardState");
+        }
         if (isPhasedOut()) {
             return false;
         }
@@ -1018,10 +1061,16 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     @Override
     public final void setName(final String name0) {
+        if (watch != null) {
+            watch.changed(this, "setName");
+        }
         currentState.setName(name0);
     }
 
     public void addChangedName(final String name0, boolean addNonLegendaryCreatureNames, long timestamp, long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addChangedName");
+        }
         changedCardNames.put(timestamp, staticId, new CardChangedName(name0, addNonLegendaryCreatureNames));
         updateNameforView();
     }
@@ -1038,6 +1087,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public boolean clearChangedName() {
+        if (watch != null) {
+            watch.changed(this, "clearChangedName");
+        }
         boolean changed = !changedCardNames.isEmpty();
         changedCardNames.clear();
         return changed;
@@ -1054,6 +1106,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void setGamePieceType(GamePieceType gamePieceType) {
+        if (watch != null) {
+            watch.changed(this, "setGamePieceType");
+        }
         this.gamePieceType = gamePieceType;
         this.view.updateGamePieceType(this);
         updateTokenView();
@@ -1087,6 +1142,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final boolean hasAlternateState() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "hasAlternateState", c -> c.hasAlternateState());
+        }
         // Note: Since FaceDown state is created lazily (whereas previously
         // it was always created), adjust threshold based on its existence.
         int threshold = states.containsKey(CardStateName.FaceDown) ? 2 : 1;
@@ -1097,14 +1155,23 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final boolean isTransformable() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isTransformable", c -> c.isTransformable());
+        }
         return getRules() != null && getRules().isTransformable();
     }
 
     public final boolean isMeldable() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isMeldable", c -> c.isMeldable());
+        }
         return getRules() != null && getRules().getSplitType() == CardSplitType.Meld;
     }
 
     public final boolean isModal() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isModal", c -> c.isModal());
+        }
         return getRules() != null && getRules().getSplitType() == CardSplitType.Modal;
     }
 
@@ -1113,10 +1180,16 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final boolean isFlipCard() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isFlipCard", c -> c.isFlipCard());
+        }
         return hasState(CardStateName.Flipped);
     }
 
     public final boolean isSplitCard() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isSplitCard", c -> c.isSplitCard());
+        }
         // Normal Split Cards, these need to return true before Split States are added
         if (getRules() != null && getRules().getSplitType() == CardSplitType.Split) {
             return true;
@@ -1126,6 +1199,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final boolean isAdventureCard() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isAdventureCard", c -> c.isAdventureCard());
+        }
         if (!hasState(CardStateName.Secondary))
             return false;
         return getState(CardStateName.Secondary).getType().hasSubtype("Adventure");
@@ -1148,6 +1224,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return backside;
     }
     public final void setBackSide(boolean value) {
+        if (watch != null) {
+            watch.changed(this, "setBackSide");
+        }
         backside = value;
     }
 
@@ -1167,6 +1246,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return facedown;
     }
     public final void setFaceDown(boolean value) {
+        if (watch != null) {
+            watch.changed(this, "setFaceDown");
+        }
         facedown = value;
     }
 
@@ -1181,6 +1263,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return flipped;
     }
     public final void setFlipped(boolean value) {
+        if (watch != null) {
+            watch.changed(this, "setFlipped");
+        }
         flipped = value;
     }
 
@@ -1761,6 +1846,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     @Override
     public void addCounterInternal(final CounterType counterType, int addAmount, final Player source, final boolean fireEvents, GameEntityCounterTable table, Map<AbilityKey, Object> params) {
+        if (watch != null) {
+            watch.changed(this, "addCounterInternal");
+        }
         if (addAmount <= 0) {
             return;
         }
@@ -1952,6 +2040,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     @Override
     public final void setCounters(final Multiset<CounterType> allCounters) {
+        if (watch != null) {
+            watch.changed(this, "setCounters");
+        }
         boolean changed = counters.contains(CounterEnumType.MANABOND) || counters.elementSet().stream().anyMatch(CounterType::isKeywordCounter);
         counters = allCounters;
         view.updateCounters(this);
@@ -2015,6 +2106,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void setSVar(final String var, final String str) {
+        if (watch != null) {
+            watch.changed(this, "setSVar");
+        }
         currentState.setSVar(var, str);
     }
 
@@ -2029,14 +2123,23 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void setSVars(final Map<String, String> newSVars) {
+        if (watch != null) {
+            watch.changed(this, "setSVars");
+        }
         currentState.setSVars(newSVars);
     }
 
     public final void removeSVar(final String var) {
+        if (watch != null) {
+            watch.changed(this, "removeSVar");
+        }
         currentState.removeSVar(var);
     }
 
     public final void addChangedSVars(Map<String, String> map, long timestamp, long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addChangedSVars");
+        }
         Map<String, String> existing = this.changedSVars.get(timestamp, staticId);
         if (existing != null && !existing.isEmpty()) {
             Map<String, String> merged = Maps.newHashMap(existing);
@@ -2068,6 +2171,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void setManaCost(final ManaCost s) {
+        if (watch != null) {
+            watch.changed(this, "setManaCost");
+        }
         currentState.setManaCost(s);
     }
     public final ManaCost getOriginalManaCost() {
@@ -2102,6 +2208,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void addChangedManaCost(ManaCost cost, boolean additional, long timestamp, long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addChangedManaCost");
+        }
         changedCardManaCost.put(timestamp, staticId, new CardManaCost(cost, additional));
         updateManaCostForView();
     }
@@ -2207,6 +2316,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return chosenType;
     }
     public final void setChosenType(final String s) {
+        if (watch != null) {
+            watch.changed(this, "setChosenType");
+        }
         chosenType = s;
         view.updateChosenType(this);
     }
@@ -2269,6 +2381,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return chosenColors;
     }
     public final void setChosenColors(final List<String> s) {
+        if (watch != null) {
+            watch.changed(this, "setChosenColors");
+        }
         chosenColors = s;
         view.updateChosenColors(this);
     }
@@ -2287,6 +2402,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final ColorSet getMarkedColors() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "getMarkedColors", Card::getMarkedColors);
+        }
         if (markedColor == null) {
             return ColorSet.C;
         }
@@ -2391,11 +2509,17 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return chosenName;
     }
     public final void setNamedCards(final List<String> s) {
+        if (watch != null) {
+            watch.changed(this, "setNamedCards");
+        }
         chosenName = s;
         view.updateNamedCard(this);
     }
 
     public final void addNamedCard(final String s) {
+        if (watch != null) {
+            watch.changed(this, "addNamedCard");
+        }
         chosenName.add(s);
         view.updateNamedCard(this);
     }
@@ -2418,10 +2542,16 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final String getSpellText() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "getSpellText", Card::getSpellText);
+        }
         return text;
     }
 
     public final void setText(final String t) {
+        if (watch != null) {
+            watch.changed(this, "setText");
+        }
         originalText = t;
         text = originalText;
     }
@@ -3400,9 +3530,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addSpellAbility(final SpellAbility a) {
+        if (watch != null) {
+            watch.changed(this, "addSpellAbility");
+        }
         addSpellAbility(a, true);
     }
     public final void addSpellAbility(final SpellAbility a, final boolean updateView) {
+        if (watch != null) {
+            watch.changed(this, "addSpellAbility");
+        }
         a.setHostCard(this);
         if (currentState.addSpellAbility(a) && updateView) {
             currentState.getView().updateAbilityText(this, currentState);
@@ -3699,6 +3835,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return owner;
     }
     public final void setOwner(final Player owner0) {
+        if (watch != null) {
+            watch.changed(this, "setOwner");
+        }
         if (owner == owner0) { return; }
         if (owner != null && owner.getGame() != this.getGame()) {
             // Sanity check.
@@ -3724,6 +3863,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void setController(final Player player, final long tstamp) {
+        if (watch != null) {
+            watch.changed(this, "setController");
+        }
         tempControllers.clear();
         controller = player;
         controllerTimestamp = tstamp;
@@ -3731,6 +3873,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addTempController(final Player player, final long tstamp) {
+        if (watch != null) {
+            watch.changed(this, "addTempController");
+        }
         tempControllers.put(tstamp, player);
         view.updateController(this);
     }
@@ -3770,11 +3915,17 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addMayLookFaceDownExile(final Player p) {
+        if (watch != null) {
+            watch.changed(this, "addMayLookFaceDownExile");
+        }
         mayLookFaceDownExile.add(p);
         updateMayLook();
     }
 
     public final void addMayLookAt(final long timestamp, final Iterable<Player> list) {
+        if (watch != null) {
+            watch.changed(this, "addMayLookAt");
+        }
         PlayerCollection plist = new PlayerCollection(list);
         mayLook.put(timestamp, plist);
         if (isFaceDown() && isInZone(ZoneType.Exile)) {
@@ -3790,6 +3941,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addMayLookTemp(final Player player) {
+        if (watch != null) {
+            watch.changed(this, "addMayLookTemp");
+        }
         if (mayLookTemp.add(player)) {
             if (isFaceDown() && isInZone(ZoneType.Exile)) {
                 mayLookFaceDownExile.add(player);
@@ -3831,6 +3985,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return result;
     }
     public final void setMayPlay(final PlayerCollection players, final boolean withoutManaCost, final Cost altManaCost, final boolean withFlash, final boolean grantZonePermissions, final StaticAbility sta) {
+        if (watch != null) {
+            watch.changed(this, "setMayPlay");
+        }
         this.mayPlay.put(sta, new CardPlayOption(players, sta, withoutManaCost, altManaCost, withFlash, grantZonePermissions));
     }
     public final void removeMayPlay(final StaticAbility sta) {
@@ -3840,6 +3997,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return Maps.newHashMap(mayPlay);
     }
     public final Map<StaticAbility, CardPlayOption> setMayPlay(Map<StaticAbility, CardPlayOption> mp) {
+        if (watch != null) {
+            watch.changed(this, "setMayPlay");
+        }
         return mayPlay = mp;
     }
 
@@ -4018,21 +4178,36 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void setType(final CardType type0) {
+        if (watch != null) {
+            watch.changed(this, "setType");
+        }
         currentState.setType(type0);
     }
 
     public final void addType(final String type0) {
+        if (watch != null) {
+            watch.changed(this, "addType");
+        }
         currentState.addType(type0);
     }
     public final void addType(final Iterable<String> type0) {
+        if (watch != null) {
+            watch.changed(this, "addType");
+        }
         currentState.addType(type0);
     }
 
     public final void removeType(final CardType.Supertype st) {
+        if (watch != null) {
+            watch.changed(this, "removeType");
+        }
         currentState.removeType(st);
     }
 
     public final void setCreatureTypes(Collection<String> ctypes) {
+        if (watch != null) {
+            watch.changed(this, "setCreatureTypes");
+        }
         currentState.setCreatureTypes(ctypes);
     }
 
@@ -4112,6 +4287,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void setChangedCardKeywords(Table<Long, Long, KeywordsChange> changedCardKeywords) {
+        if (watch != null) {
+            watch.changed(this, "setChangedCardKeywords");
+        }
         this.changedCardKeywords.clear();
         for (Table.Cell<Long, Long, KeywordsChange> entry : changedCardKeywords.cellSet()) {
             this.changedCardKeywords.put(entry.getRowKey(), entry.getColumnKey(), entry.getValue().copy(this, true));
@@ -4119,6 +4297,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addChangedCardTypesByText(final CardTypeView addType, final long timestamp, final long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addChangedCardTypesByText");
+        }
         changedCardTypesByText.put(timestamp, staticId, new StateChangedType(addType));
         updateTypeCache();
     }
@@ -4133,6 +4314,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public final void addChangedCardTypes(final CardType addType, final CardType removeType, final boolean addAllCreatureTypes,
             final Set<RemoveType> remove,
             final long timestamp, final long staticId, final boolean updateView, final boolean cda) {
+        if (watch != null) {
+            watch.changed(this, "addChangedCardTypes");
+        }
         (cda ? changedCardTypesCharacterDefining : changedCardTypes).put(timestamp, staticId, new CardChangedType(
                 addType, removeType, addAllCreatureTypes, remove));
         updateTypeCache();
@@ -4165,6 +4349,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void addColorByText(final ColorSet color, final boolean addToColors, final long timestamp, final StaticAbility stAb) {
+        if (watch != null) {
+            watch.changed(this, "addColorByText");
+        }
         changedCardColorsByText.put(timestamp, stAb != null ? stAb.getId() : (long)0, new CardColor(color, addToColors));
         updateColorForView();
     }
@@ -4175,6 +4362,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addColor(final ColorSet color, final boolean addToColors, final long timestamp, final StaticAbility stAb) {
+        if (watch != null) {
+            watch.changed(this, "addColor");
+        }
         (stAb != null && stAb.isCharacteristicDefining() ? changedCardColorsCharacterDefining : changedCardColors).put(
                 timestamp, stAb != null ? stAb.getId() : (long)0, new CardColor(color, addToColors)
         );
@@ -4192,9 +4382,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void setColor(final String... color) {
+        if (watch != null) {
+            watch.changed(this, "setColor");
+        }
         setColor(ColorSet.fromNames(color));
     }
     public final void setColor(final ColorSet color) {
+        if (watch != null) {
+            watch.changed(this, "setColor");
+        }
         currentState.setColor(color);
     }
 
@@ -4222,6 +4418,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
     public final String getBaseLoyalty() { return currentState.getBaseLoyalty(); }
     public final void setBaseLoyalty(final int n) {
+        if (watch != null) {
+            watch.changed(this, "setBaseLoyalty");
+        }
         currentState.setBaseLoyalty(Integer.toString(n));
     }
 
@@ -4229,6 +4428,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return getCounters(CounterEnumType.DEFENSE);
     }
     public final void setBaseDefense(final int n) {
+        if (watch != null) {
+            watch.changed(this, "setBaseDefense");
+        }
         currentState.setBaseDefense(Integer.toString(n));
     }
 
@@ -4246,9 +4448,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return currentState.getBaseToughness();
     }
     public final void setBasePower(final int n) {
+        if (watch != null) {
+            watch.changed(this, "setBasePower");
+        }
         currentState.setBasePower(n);
     }
     public final void setBaseToughness(final int n) {
+        if (watch != null) {
+            watch.changed(this, "setBaseToughness");
+        }
         currentState.setBaseToughness(n);
     }
 
@@ -4262,13 +4470,22 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     // values that are printed on card
     public final void setBasePowerString(final String s) {
+        if (watch != null) {
+            watch.changed(this, "setBasePowerString");
+        }
         currentState.setBasePowerString(s);
     }
     public final void setBaseToughnessString(final String s) {
+        if (watch != null) {
+            watch.changed(this, "setBaseToughnessString");
+        }
         currentState.setBaseToughnessString(s);
     }
 
     public final void addCloneState(CardCloneStates states, final long timestamp) {
+        if (watch != null) {
+            watch.changed(this, "addCloneState");
+        }
         clonedStates.put(timestamp, states);
         updateCloneState(true);
         updateWorldTimestamp(timestamp);
@@ -4324,6 +4541,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void setCloneStates(Map<Long, CardCloneStates> val) {
+        if (watch != null) {
+            watch.changed(this, "setCloneStates");
+        }
         clonedStates.clear();
         clonedStates.putAll(val);
         updateCloneState(true);
@@ -4365,6 +4585,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return newPT;
     }
     public final void setPTTable(Table<Long, Long, Pair<Integer, Integer>> table) {
+        if (watch != null) {
+            watch.changed(this, "setPTTable");
+        }
         newPT.clear();
         newPT.putAll(table);
     }
@@ -4373,11 +4596,17 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return newPTCharacterDefining;
     }
     public final void setPTCharacterDefiningTable(Table<Long, Long, Pair<Integer, Integer>> table) {
+        if (watch != null) {
+            watch.changed(this, "setPTCharacterDefiningTable");
+        }
         newPTCharacterDefining.clear();
         newPTCharacterDefining.putAll(table);
     }
 
     public final void addNewPTByText(final Integer power, final Integer toughness, final long timestamp, final long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addNewPTByText");
+        }
         newPTText.put(timestamp, staticId, Pair.of(power, toughness));
     }
     public final boolean removeNewPTbyText(final long timestamp, final long staticId) {
@@ -4385,9 +4614,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addNewPT(final Integer power, final Integer toughness, final long timestamp, final long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addNewPT");
+        }
         addNewPT(power, toughness, timestamp, staticId, false, true);
     }
     public final void addNewPT(final Integer power, final Integer toughness, final long timestamp, final long staticId, final boolean cda, final boolean updateView) {
+        if (watch != null) {
+            watch.changed(this, "addNewPT");
+        }
         (cda ? newPTCharacterDefining : newPT).put(timestamp, staticId, Pair.of(power, toughness));
         if (updateView) {
             updatePTforView();
@@ -4467,6 +4702,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return getUnswitchedPowerBreakdown();
     }
     public final int getNetPower() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "getNetPower", c -> c.getNetPower());
+        }
         if (getAmountOfKeyword("CARDNAME's power and toughness are switched") % 2 != 0) {
             return getUnswitchedToughness();
         }
@@ -4534,6 +4772,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return getUnswitchedToughnessBreakdown();
     }
     public final int getNetToughness() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "getNetToughness", c -> c.getNetToughness());
+        }
         return getNetToughnessBreakdown().getTotal();
     }
 
@@ -4573,6 +4814,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void addPTBoost(final int power, final int toughness, final long timestamp, final long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addPTBoost");
+        }
         boostPT.put(timestamp, staticId, Pair.of(power, toughness));
     }
     public boolean removePTBoost(final long timestamp, final long staticId) {
@@ -4583,6 +4827,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return boostPT;
     }
     public void setPTBoost(Table<Long, Long, Pair<Integer, Integer>> table) {
+        if (watch != null) {
+            watch.changed(this, "setPTBoost");
+        }
         this.boostPT.clear();
         boostPT.putAll(table);
     }
@@ -4592,11 +4839,17 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void addDraftAction(String s) {
+        if (watch != null) {
+            watch.changed(this, "addDraftAction");
+        }
         draftActions.add(s);
     }
 
     private int intensity = 0;
     public final void addIntensity(final int n) {
+        if (watch != null) {
+            watch.changed(this, "addIntensity");
+        }
         intensity += n;
         view.updateIntensity(this);
     }
@@ -4606,7 +4859,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         }
         return intensity;
     }
-    public final void setIntensity(final int n) { intensity = n; }
+    public final void setIntensity(final int n) {
+        if (watch != null) {
+            watch.changed(this, "setIntensity");
+        }
+        intensity = n;
+    }
     public final boolean hasIntensity() {
         return intensity > 0;
     }
@@ -4629,12 +4887,18 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return stickers;
     }
     public final void addSticker(final AppliedSticker s) {
+        if (watch != null) {
+            watch.changed(this, "addSticker");
+        }
         stickers.add(s);
         s.applyEffect(this);
         updateStickersForView();
     }
     // CR 123.5
     public final void setStickers(final Card oldCard) {
+        if (watch != null) {
+            watch.changed(this, "setStickers");
+        }
         stickers = new ArrayList<>(oldCard.getStickers());
         for (AppliedSticker s : stickers) {
             s.applyEffect(this);
@@ -4719,6 +4983,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addPerpetual(PerpetualInterface p) {
+        if (watch != null) {
+            watch.changed(this, "addPerpetual");
+        }
         perpetual.add(p);
     }
 
@@ -4734,10 +5001,16 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void setPerpetual(final Card oldCard) {
+        if (watch != null) {
+            watch.changed(this, "setPerpetual");
+        }
         setPerpetual(oldCard, true);
     }
 
     public final void setPerpetual(final Card oldCard, boolean applyEffects) {
+        if (watch != null) {
+            watch.changed(this, "setPerpetual");
+        }
         perpetual = oldCard.getPerpetual();
         if (applyEffects) {
             for (PerpetualInterface p : perpetual) {
@@ -4866,6 +5139,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final Trigger addTriggerForStaticAbility(final Trigger trig, final StaticAbility stAb) {
+        if (watch != null) {
+            watch.changed(this, "addTriggerForStaticAbility");
+        }
         String str = trig.toString() + trig.getId();
         Trigger result = storedTrigger.get(stAb, str);
         if (result == null) {
@@ -4993,6 +5269,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return changedCardTraitsByText;
     }
     public final void setChangedCardTraitsByText(Table<Long, Long, CardTraitChanges> changes) {
+        if (watch != null) {
+            watch.changed(this, "setChangedCardTraitsByText");
+        }
         changedCardTraitsByText.clear();
         for (Table.Cell<Long, Long, CardTraitChanges> e : changes.cellSet()) {
             changedCardTraitsByText.put(e.getRowKey(), e.getColumnKey(), e.getValue().copy(this, true));
@@ -5000,6 +5279,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
     public final void addChangedCardTraitsByText(Collection<SpellAbility> spells,
             Collection<Trigger> trigger, Collection<ReplacementEffect> replacements, Collection<StaticAbility> statics, long timestamp, long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addChangedCardTraitsByText");
+        }
         changedCardTraitsByText.put(timestamp, staticId, new CardTraitChanges(
             spells, trigger, replacements, statics, e -> true
         ));
@@ -5013,17 +5295,26 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public final ICardTraitChanges addChangedCardTraits(Collection<SpellAbility> spells,
             Collection<Trigger> trigger, Collection<ReplacementEffect> replacements, Collection<StaticAbility> statics,
             Predicate<CardTraitBase> remove, long timestamp, long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addChangedCardTraits");
+        }
         return addChangedCardTraits(spells, trigger, replacements, statics, remove, timestamp, staticId, true);
     }
     public final ICardTraitChanges addChangedCardTraits(Collection<SpellAbility> spells,
             Collection<Trigger> trigger, Collection<ReplacementEffect> replacements, Collection<StaticAbility> statics,
             Predicate<CardTraitBase> remove, long timestamp, long staticId, boolean updateView) {
+        if (watch != null) {
+            watch.changed(this, "addChangedCardTraits");
+        }
         CardTraitChanges result = new CardTraitChanges(
             spells, trigger, replacements, statics, remove
         );
         return addChangedCardTraits(result, timestamp, staticId, updateView);
     }
     public final ICardTraitChanges addChangedCardTraits(ICardTraitChanges changes, long timestamp, long staticId, boolean updateView) {
+        if (watch != null) {
+            watch.changed(this, "addChangedCardTraits");
+        }
         changedCardTraits.put(timestamp, staticId, changes);
         if (updateView) {
             updateAbilityTextForView();
@@ -5054,6 +5345,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void setChangedCardTraits(Table<Long, Long, ICardTraitChanges> changes) {
+        if (watch != null) {
+            watch.changed(this, "setChangedCardTraits");
+        }
         changedCardTraits.clear();
         for (Table.Cell<Long, Long, ICardTraitChanges> e : changes.cellSet()) {
             changedCardTraits.put(e.getRowKey(), e.getColumnKey(), e.getValue().copy(this, true));
@@ -5090,6 +5384,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     @Override
     public final boolean hasKeyword(Keyword keyword) {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "hasKeyword", c -> c.hasKeyword(keyword));
+        }
         return hasKeyword(keyword, currentState);
     }
     public final boolean hasKeyword(Keyword key, CardState state) {
@@ -5098,6 +5395,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     @Override
     public final boolean hasKeyword(String keyword) {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "hasKeyword", c -> c.hasKeyword(keyword));
+        }
         return hasKeyword(keyword, currentState);
     }
     public final boolean hasKeyword(String keyword, CardState state) {
@@ -5123,10 +5423,16 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     public final void addChangedCardKeywords(final List<String> keywords, final List<String> removeKeywords,
             final boolean removeAllKeywords, final long timestamp, final StaticAbility st) {
+        if (watch != null) {
+            watch.changed(this, "addChangedCardKeywords");
+        }
         addChangedCardKeywords(keywords, removeKeywords, removeAllKeywords, timestamp, st, true);
     }
     public final void addChangedCardKeywords(final List<String> keywords, final List<String> removeKeywords,
             final boolean removeAllKeywords, final long timestamp, final StaticAbility st, final boolean updateView) {
+        if (watch != null) {
+            watch.changed(this, "addChangedCardKeywords");
+        }
         List<KeywordInterface> kws = Lists.newArrayList();
         if (keywords != null) {
             long idx = 1;
@@ -5173,6 +5479,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addKeywordForStaticAbility(KeywordInterface kw) {
+        if (watch != null) {
+            watch.changed(this, "addKeywordForStaticAbility");
+        }
         if (kw.getStatic() != null) {
             storedKeywords.put(Triple.of(kw.getOriginal(), (long)kw.getStatic().getId(), kw.getIdx()), kw);
         }
@@ -5207,6 +5516,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addChangedCardKeywordsByText(final List<KeywordInterface> keywords, final long timestamp, final long staticId, final boolean updateView) {
+        if (watch != null) {
+            watch.changed(this, "addChangedCardKeywordsByText");
+        }
         // keywords should already created for Card, so no addKeywordsToCard
         // this one is done for Volrath's Shapeshifter which replaces all the card text
         changedCardKeywordsByText.put(timestamp, staticId, new KeywordsChange(keywords, ImmutableList.<KeywordInterface>of(), true));
@@ -5217,6 +5529,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void setChangedCardKeywordsByText(Table<Long, Long, IKeywordsChange> changedCardKeywords) {
+        if (watch != null) {
+            watch.changed(this, "setChangedCardKeywordsByText");
+        }
         this.changedCardKeywordsByText.clear();
         for (Table.Cell<Long, Long, IKeywordsChange> entry : changedCardKeywords.cellSet()) {
             this.changedCardKeywordsByText.put(entry.getRowKey(), entry.getColumnKey(), entry.getValue().copy(this, true));
@@ -5227,6 +5542,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         final Collection<KeywordInterface> keywords, final Collection<KeywordInterface> removeKeywords,
         final boolean removeAllKeywords,
         final long timestamp, final StaticAbility st, final boolean updateView) {
+        if (watch != null) {
+            watch.changed(this, "addChangedCardKeywordsInternal");
+        }
         final KeywordsChange newCks = new KeywordsChange(keywords, removeKeywords, removeAllKeywords);
         long staticId = st == null ? 0 : st.getId();
         changedCardKeywords.put(timestamp, staticId, newCks);
@@ -5323,6 +5641,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final KeywordInterface addIntrinsicKeyword(final String s) {
+        if (watch != null) {
+            watch.changed(this, "addIntrinsicKeyword");
+        }
         KeywordInterface inst = currentState.addIntrinsicKeyword(s, true);
         if (inst != null) {
             updateKeywords();
@@ -5331,15 +5652,24 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addIntrinsicKeywords(final Iterable<String> s) {
+        if (watch != null) {
+            watch.changed(this, "addIntrinsicKeywords");
+        }
         addIntrinsicKeywords(s, true);
     }
     public final void addIntrinsicKeywords(final Iterable<String> s, boolean initTraits) {
+        if (watch != null) {
+            watch.changed(this, "addIntrinsicKeywords");
+        }
         if (currentState.addIntrinsicKeywords(s, initTraits)) {
             updateKeywords();
         }
     }
 
     public final void removeIntrinsicKeyword(final Keyword k) {
+        if (watch != null) {
+            watch.changed(this, "removeIntrinsicKeyword");
+        }
         if (currentState.removeIntrinsicKeyword(k)) {
             updateKeywords();
         }
@@ -5351,6 +5681,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void addHiddenExtrinsicKeywords(long timestamp, long staticId, Iterable<String> keywords) {
+        if (watch != null) {
+            watch.changed(this, "addHiddenExtrinsicKeywords");
+        }
         // TODO if some keywords aren't removed anymore, then no need for extra Array List
         hiddenExtrinsicKeywords.put(timestamp, staticId, Lists.newArrayList(keywords));
 
@@ -5482,11 +5815,17 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void addCantHaveKeyword(Keyword keyword, Long timestamp) {
+        if (watch != null) {
+            watch.changed(this, "addCantHaveKeyword");
+        }
         cantHaveKeywords.put(timestamp, keyword);
         getView().updateCantHaveKeyword(this);
     }
 
     public void addCantHaveKeyword(Long timestamp, Iterable<Keyword> keywords) {
+        if (watch != null) {
+            watch.changed(this, "addCantHaveKeyword");
+        }
         cantHaveKeywords.putAll(timestamp, keywords);
         getView().updateCantHaveKeyword(this);
     }
@@ -5515,6 +5854,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
      *  color.
      */
     public final void addChangedTextColorWord(final String originalWord, final String newWord, final Long timestamp, final long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addChangedTextColorWord");
+        }
         if (MagicColor.fromName(newWord) == 0) {
             throw new RuntimeException("Not a color: " + newWord);
         }
@@ -5535,6 +5877,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
      * @param newWord the new type word.
      */
     public final void addChangedTextTypeWord(final String originalWord, final String newWord, final Long timestamp, final long staticId) {
+        if (watch != null) {
+            watch.changed(this, "addChangedTextTypeWord");
+        }
         changedTextTypes.add(timestamp, staticId, originalWord, newWord);
         changedCardTypesByText.put(timestamp, staticId, new WordChangedType(originalWord, newWord));
         updateChangedText();
@@ -5622,49 +5967,195 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final boolean isPermanent() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isPermanent", c -> c.isPermanent());
+        }
         return !isImmutable() && (isInPlay() || getType().isPermanent());
     }
 
     public final boolean isSpell() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isSpell", c -> c.isSpell());
+        }
         return isInstant() || isSorcery() || (isAura() && !isInZone(ZoneType.Battlefield));
     }
 
-    public final boolean hasPlayableLandFace() { return isLand() || (isModal() && getState(CardStateName.Backside).getType().isLand()); }
+    public final boolean hasPlayableLandFace() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "hasPlayableLandFace", c -> c.hasPlayableLandFace());
+        }
+        return isLand() || (isModal() && getState(CardStateName.Backside).getType().isLand());
+    }
 
-    public final boolean isLand()       { return getType().isLand(); }
-    public final boolean isBasicLand()  { return getType().isBasicLand(); }
-    public final boolean isSnow()       { return getType().isSnow(); }
+    public final boolean isLand()       {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isLand", c -> c.isLand());
+        }
+        return getType().isLand();
+    }
+    public final boolean isBasicLand()  {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isBasicLand", c -> c.isBasicLand());
+        }
+        return getType().isBasicLand();
+    }
+    public final boolean isSnow()       {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isSnow", c -> c.isSnow());
+        }
+        return getType().isSnow();
+    }
 
-    public final boolean isKindred()     { return getType().isKindred(); }
-    public final boolean isSorcery()    { return getType().isSorcery(); }
-    public final boolean isInstant()    { return getType().isInstant(); }
-    public final boolean isInstantOrSorcery() {return getType().isInstant() || getType().isSorcery();}
+    public final boolean isKindred()     {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isKindred", c -> c.isKindred());
+        }
+        return getType().isKindred();
+    }
+    public final boolean isSorcery()    {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isSorcery", c -> c.isSorcery());
+        }
+        return getType().isSorcery();
+    }
+    public final boolean isInstant()    {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isInstant", c -> c.isInstant());
+        }
+        return getType().isInstant();
+    }
+    public final boolean isInstantOrSorcery() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isInstantOrSorcery", c -> c.isInstantOrSorcery());
+        }
+        return getType().isInstant() || getType().isSorcery();
+    }
 
-    public final boolean isCreature()   { return getType().isCreature(); }
-    public final boolean isArtifact()   { return getType().isArtifact(); }
-    public final boolean isPlaneswalker()   { return getType().isPlaneswalker(); }
-    public final boolean isBattle()      { return getType().isBattle(); }
-    public final boolean isEnchantment()    { return getType().isEnchantment(); }
+    public final boolean isCreature()   {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isCreature", c -> c.isCreature());
+        }
+        return getType().isCreature();
+    }
+    public final boolean isArtifact()   {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isArtifact", c -> c.isArtifact());
+        }
+        return getType().isArtifact();
+    }
+    public final boolean isPlaneswalker()   {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isPlaneswalker", c -> c.isPlaneswalker());
+        }
+        return getType().isPlaneswalker();
+    }
+    public final boolean isBattle()      {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isBattle", c -> c.isBattle());
+        }
+        return getType().isBattle();
+    }
+    public final boolean isEnchantment()    {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isEnchantment", c -> c.isEnchantment());
+        }
+        return getType().isEnchantment();
+    }
 
-    public final boolean isEquipment()  { return getType().isEquipment(); }
-    public final boolean isFortification()  { return getType().isFortification(); }
-    public final boolean isAttraction()     { return getType().isAttraction(); }
-    public final boolean isContraption()    { return getType().isContraption(); }
-    public final boolean isCurse()          { return getType().hasSubtype("Curse"); }
-    public final boolean isAura()           { return getType().isAura(); }
-    public final boolean isShrine()           { return getType().hasSubtype("Shrine"); }
-    public final boolean isSaga()           { return getType().isSaga(); }
+    public final boolean isEquipment()  {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isEquipment", c -> c.isEquipment());
+        }
+        return getType().isEquipment();
+    }
+    public final boolean isFortification()  {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isFortification", c -> c.isFortification());
+        }
+        return getType().isFortification();
+    }
+    public final boolean isAttraction()     {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isAttraction", c -> c.isAttraction());
+        }
+        return getType().isAttraction();
+    }
+    public final boolean isContraption()    {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isContraption", c -> c.isContraption());
+        }
+        return getType().isContraption();
+    }
+    public final boolean isCurse()          {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isCurse", c -> c.isCurse());
+        }
+        return getType().hasSubtype("Curse");
+    }
+    public final boolean isAura()           {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isAura", c -> c.isAura());
+        }
+        return getType().isAura();
+    }
+    public final boolean isShrine()           {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isShrine", c -> c.isShrine());
+        }
+        return getType().hasSubtype("Shrine");
+    }
+    public final boolean isSaga()           {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isSaga", c -> c.isSaga());
+        }
+        return getType().isSaga();
+    }
 
-    public final boolean isAttachment() { return getType().isAttachment(); }
-    public final boolean isHistoric()   { return getType().isHistoric(); }
+    public final boolean isAttachment() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isAttachment", c -> c.isAttachment());
+        }
+        return getType().isAttachment();
+    }
+    public final boolean isHistoric()   {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isHistoric", c -> c.isHistoric());
+        }
+        return getType().isHistoric();
+    }
 
-    public final boolean isScheme()     { return getType().isScheme(); }
-    public final boolean isPhenomenon() { return getType().isPhenomenon(); }
-    public final boolean isPlane()      { return getType().isPlane(); }
+    public final boolean isScheme()     {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isScheme", c -> c.isScheme());
+        }
+        return getType().isScheme();
+    }
+    public final boolean isPhenomenon() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isPhenomenon", c -> c.isPhenomenon());
+        }
+        return getType().isPhenomenon();
+    }
+    public final boolean isPlane()      {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isPlane", c -> c.isPlane());
+        }
+        return getType().isPlane();
+    }
 
-    public final boolean isOutlaw()     { return getType().isOutlaw(); }
+    public final boolean isOutlaw()     {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isOutlaw", c -> c.isOutlaw());
+        }
+        return getType().isOutlaw();
+    }
 
-    public final boolean isRoom()       { return getType().hasSubtype("Room"); }
+    public final boolean isRoom()       {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isRoom", c -> c.isRoom());
+        }
+        return getType().hasSubtype("Room");
+    }
 
     /** {@inheritDoc} */
     @Override
@@ -5684,6 +6175,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     /** {@inheritDoc} */
     @Override
     public final String toString() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "toString", Card::toString); // lists of cards are sorted by it
+        }
         if (getView() == null) {
             return getPaperCard().getName();
         }
@@ -5707,6 +6201,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return phasedOut;
     }
     public final void setPhasedOut(final Player phasedOut0) {
+        if (watch != null) {
+            watch.changed(this, "setPhasedOut");
+        }
         if (phasedOut == phasedOut0) { return; }
         phasedOut = phasedOut0;
         view.updatePhasedOut(this);
@@ -5865,6 +6362,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     // Takes one argument like Permanent.Blue+withFlying
     @Override
     public final boolean isValid(final String restriction, final Player sourceController, final Card source, CardTraitBase spellAbility) {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isValid", c -> c.isValid(restriction, sourceController, source, spellAbility));
+        }
         // Inclusive restrictions are Card types.
         // The parsed form is cached: this runs extremely often and splitting allocated several objects per call.
         final ParsedRestriction parsed = ParsedRestriction.get(restriction);
@@ -5928,6 +6428,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     // Takes arguments like Blue or withFlying
     @Override
     public boolean hasProperty(final String property, final Player sourceController, final Card source, CardTraitBase spellAbility) {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "hasProperty", c -> c.hasProperty(property, sourceController, source, spellAbility));
+        }
         if (property.startsWith("!")) {
             return !CardProperty.cardHasProperty(this, property.substring(1), sourceController, source, spellAbility);
         }
@@ -5955,12 +6458,42 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
      * part of the Card class, so calling out is not necessary
      */
     public final boolean isOfColor(final String col) { return getColor().hasAnyColor(MagicColor.fromName(col)); }
-    public final boolean isBlack() { return getColor().hasBlack(); }
-    public final boolean isBlue() { return getColor().hasBlue(); }
-    public final boolean isRed() { return getColor().hasRed(); }
-    public final boolean isGreen() { return getColor().hasGreen(); }
-    public final boolean isWhite() { return getColor().hasWhite(); }
-    public final boolean isColorless() { return getColor().isColorless(); }
+    public final boolean isBlack() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isBlack", c -> c.isBlack());
+        }
+        return getColor().hasBlack();
+    }
+    public final boolean isBlue() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isBlue", c -> c.isBlue());
+        }
+        return getColor().hasBlue();
+    }
+    public final boolean isRed() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isRed", c -> c.isRed());
+        }
+        return getColor().hasRed();
+    }
+    public final boolean isGreen() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isGreen", c -> c.isGreen());
+        }
+        return getColor().hasGreen();
+    }
+    public final boolean isWhite() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isWhite", c -> c.isWhite());
+        }
+        return getColor().hasWhite();
+    }
+    public final boolean isColorless() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isColorless", c -> c.isColorless());
+        }
+        return getColor().isColorless();
+    }
     public final boolean associatedWithColor(final String col) {
         final Set<String> color = new HashSet<>();
         if (col != null) {
@@ -5996,7 +6529,18 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return sharesNameWith(c1.getName());
     }
 
+    /** Whether this is the card's name. Unlike comparing {@link #getName}, it asks a yes or no question. */
+    public final boolean isNamed(final String name) {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "isNamed", c -> c.isNamed(name));
+        }
+        return getName().equals(name);
+    }
+
     public final boolean sharesNameWith(final String name) {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "sharesNameWith", c -> c.sharesNameWith(name));
+        }
         // the name is null or empty
         if (name == null || name.isEmpty()) {
             return false;
@@ -6100,6 +6644,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final boolean hasABasicLandType() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "hasABasicLandType", c -> c.hasABasicLandType());
+        }
         return getType().hasABasicLandType();
     }
     public final boolean hasANonBasicLandType() {
@@ -6427,6 +6974,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return currentState.getSetCode();
     }
     public final void setSetCode(final String setCode) {
+        if (watch != null) {
+            watch.changed(this, "setSetCode");
+        }
         currentState.setSetCode(setCode);
     }
 
@@ -6434,6 +6984,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return currentState.getRarity();
     }
     public final void setRarity(CardRarity r) {
+        if (watch != null) {
+            watch.changed(this, "setRarity");
+        }
         currentState.setRarity(r);
     }
 
@@ -6698,6 +7251,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final boolean setSuspected(final boolean suspected) {
+        if (watch != null) {
+            watch.changed(this, "setSuspected");
+        }
         if (suspected && StaticAbilityCantBeSuspected.cantBeSuspected(this)) {
             return false;
         }
@@ -6729,6 +7285,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return preparedEffect == null ? null : (Card) preparedEffect.getFirstRemembered();
     }
     public void setPrepared(final Card eff) {
+        if (watch != null) {
+            watch.changed(this, "setPrepared");
+        }
         if (eff == null && preparedEffect != null) {
             Card prepared = (Card) preparedEffect.getFirstRemembered();
             if (prepared.isInZone(ZoneType.Exile)) {
@@ -6772,6 +7331,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return false;
     }
     public final void setForetold(final boolean foretold) {
+        if (watch != null) {
+            watch.changed(this, "setForetold");
+        }
         this.foretold = foretold;
     }
 
@@ -6779,6 +7341,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return this.plotted;
     }
     public final boolean setPlotted(final boolean plotted) {
+        if (watch != null) {
+            watch.changed(this, "setPlotted");
+        }
         this.plotted = plotted;
         if (plotted == true && !isLKI()) {
             final Map<AbilityKey, Object> runParams = AbilityKey.mapFromCard(this);
@@ -6812,6 +7377,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return specialized;
     }
     public final void setSpecialized(final boolean bool) {
+        if (watch != null) {
+            watch.changed(this, "setSpecialized");
+        }
         specialized = bool;
     }
     public final boolean canSpecialize() {
@@ -6930,6 +7498,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return bestowTimestamp;
     }
     public final void setBestowTimestamp(final long t) {
+        if (watch != null) {
+            watch.changed(this, "setBestowTimestamp");
+        }
         bestowTimestamp = t;
     }
 
@@ -7113,6 +7684,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return currentState.getStaticAbilities();
     }
     public final StaticAbility addStaticAbility(final String s) {
+        if (watch != null) {
+            watch.changed(this, "addStaticAbility");
+        }
         if (!s.trim().isEmpty()) {
             final StaticAbility stAb = StaticAbility.create(s, this, currentState, true);
             currentState.addStaticAbility(stAb);
@@ -7121,6 +7695,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return null;
     }
     public final StaticAbility addStaticAbility(final StaticAbility stAb) {
+        if (watch != null) {
+            watch.changed(this, "addStaticAbility");
+        }
         currentState.addStaticAbility(stAb);
         return stAb;
     }
@@ -7151,6 +7728,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return currentState.getTriggers();
     }
     public final Trigger addTrigger(final Trigger t) {
+        if (watch != null) {
+            watch.changed(this, "addTrigger");
+        }
         currentState.addTrigger(t);
         return t;
     }
@@ -7176,6 +7756,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public ReplacementEffect addReplacementEffect(final ReplacementEffect replacementEffect) {
+        if (watch != null) {
+            watch.changed(this, "addReplacementEffect");
+        }
         currentState.addReplacementEffect(replacementEffect);
         return replacementEffect;
     }
@@ -7388,6 +7971,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return getCMC(SplitCMCMode.CurrentSideCMC);
     }
     public int getCMC(SplitCMCMode mode) {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "getCMC", c -> c.getCMC(mode));
+        }
         if (lkiCMC >= 0) {
             return lkiCMC; // a workaround used by getLKICopy
         }
@@ -7444,6 +8030,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public CardRules getRules() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "getRules", c -> c.getRules());
+        }
         return getPaperCard() == null ? null : getPaperCard().getRules();
     }
     public void updateRulesView() {
@@ -7472,6 +8061,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return isCommander;
     }
     public void setCommander(boolean b) {
+        if (watch != null) {
+            watch.changed(this, "setCommander");
+        }
         if (isCommander == b) { return; }
         isCommander = b;
         view.updateCommander(this);
@@ -7666,6 +8258,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public IPaperCard getPaperCard() {
+        if (watch != null && watch.asking()) {
+            return watch.answer(this, "getPaperCard", c -> c.getPaperCard());
+        }
         IPaperCard cp = paperCard;
         if (cp != null) {
             return cp;
@@ -7715,6 +8310,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return currentState.getOracleText();
     }
     public void setOracleText(final String oracleText) {
+        if (watch != null) {
+            watch.changed(this, "setOracleText");
+        }
         currentState.setOracleText(oracleText);
     }
 
@@ -7737,6 +8335,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     @Override
     public CardView getView() {
+        if (watch != null && watch.asking()) {
+            watch.changed(this, "getView"); // everything about the card can be read there, by anyone and at any time
+        }
         return view;
     }
 
@@ -7861,6 +8462,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
      * @param zone last known zone information for the card.
      */
     public final void setLastKnownZone(Zone zone) {
+        if (watch != null) {
+            watch.changed(this, "setLastKnownZone");
+        }
         this.savedLastKnownZone = zone;
     }
 
