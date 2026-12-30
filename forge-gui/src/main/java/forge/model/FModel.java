@@ -410,7 +410,8 @@ public final class FModel {
                 // Already exists
                 continue;
             }
-            if (!path.mkdirs()) {
+            // Another Forge starting at the same moment may have made it since the check above.
+            if (!path.mkdirs() && !path.isDirectory()) {
                 throw new RuntimeException("cannot create profile directory: " + dname);
             }
         }
