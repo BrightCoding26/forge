@@ -32,6 +32,10 @@ public class PermanentCreatureAi extends PermanentAi {
         final Card card = sa.getHostCard();
         final Game game = ai.getGame();
 
+        if (sa.isSneak() && AiController.fixesCastVetoes(ai)) {
+            return true; // TaughtCards has looked at the combat, the only time it can be cast
+        }
+
         if (sa.isDash()) {
             //only checks that the dashed creature will attack
             if (ph.isPlayerTurn(ai) && ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)) {

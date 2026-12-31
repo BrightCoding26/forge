@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.ai.AiController;
 import forge.ai.AiAbilityDecision;
 import forge.ai.AiAttackController;
 import forge.ai.AiPlayDecision;
@@ -11,7 +12,7 @@ public class ChooseEvenOddAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision checkApiLogic(Player aiPlayer, SpellAbility sa) {
-        if (!sa.hasParam("AILogic")) {
+        if (!sa.hasParam("AILogic") && !AiController.fixesCastVetoes(aiPlayer)) {
             return new AiAbilityDecision(0, AiPlayDecision.MissingLogic);
         }
         if (sa.usesTargeting()) {

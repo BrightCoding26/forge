@@ -39,6 +39,8 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 public class AttachAi extends SpellAbilityAi {
+    /** An Aura that belongs on the best of the AI's own permanents (see inferLogic). */
+    private static final String OWN_BEST = "OwnBest";
     public static final String[] OPTIONAL_PARAMS = {
         "AITgts", "AITgtsStrict",
     };
@@ -820,7 +822,7 @@ public class AttachAi extends SpellAbilityAi {
             return null;
         }
         if ("Pump".equals(logic) || "Animate".equals(logic) || "Curiosity".equals(logic) || "MoveTgtAura".equals(logic)
-                || "MoveAllAuras".equals(logic)) {
+                || "MoveAllAuras".equals(logic) || OWN_BEST.equals(logic)) {
             return ai;
         }
         return AiAttackController.choosePreferredDefenderPlayer(ai);
@@ -847,7 +849,11 @@ public class AttachAi extends SpellAbilityAi {
             CardCollection candidates = CardLists.filter(CardUtil.getValidCardsToTarget(auraSpell),
                     CardPredicates.canBeAttached(attachSource, auraSpell));
             candidates = ComputerUtil.filterAITgts(auraSpell, ai, candidates, true);
-            final Player preferred = preferredAttachController(ai, auraSpell.getParam("AILogic"));
+            String logic = auraSpell.getParam("AILogic");
+            if (logic == null && attachSource.isAura() && AiController.fixesCastVetoes(ai)) {
+                logic = inferLogic(attachSource, auraSpell);
+            }
+            final Player preferred = preferredAttachController(ai, logic);
             return preferred == null ? !candidates.isEmpty()
                     : candidates.anyMatch(CardPredicates.isController(preferred));
         } finally {
@@ -1164,6 +1170,43 @@ public class AttachAi extends SpellAbilityAi {
      * Every continuous static the Aura has applies to what it enchants and only adds to it: a
      * trigger, an ability, keywords, positive power or toughness. Nothing negative, nothing else.
      */
+    /**
+     * What an Aura without an AttachAILogic is for, read off what it does: Petrify and Dog Umbra are for an opponent's
+     * creature, Tractor Beam takes one, Super Intelligence draws cards for whoever controls the creature, and an Aura that
+     * can only go on the AI's own permanents goes on the best of them. Null when none of this says it.
+     */
+    private static String inferLogic(final Card aura, final SpellAbility sa) {
+        if (onlyBuffsEnchanted(aura)) {
+            return "Pump";
+        }
+        boolean hinders = false;
+        for (final StaticAbility st : aura.getStaticAbilities()) {
+            if (st.hasParam("GainControl")) {
+                return "GainControl";
+            }
+            if (st.hasParam("AddPower") && st.getParamOrDefault("IsPresent", "").contains("YouCtrl")) {
+                return "Pump"; // Mishra's Domination: good for whoever's creature it is, better on the AI's own
+            }
+            hinders |= (st.checkMode(StaticAbilityMode.CantAttack) || st.checkMode(StaticAbilityMode.CantBlock)
+                    || st.checkMode(StaticAbilityMode.CantBeActivated)) && st.getParamOrDefault("ValidCard", "").contains("EnchantedBy");
+        }
+        if (hinders) {
+            return "Curse";
+        }
+        if (sa.usesTargeting() && Arrays.stream(sa.getTargetRestrictions().getValidTgts()).allMatch(v -> v.contains("YouCtrl"))) {
+            return OWN_BEST;
+        }
+        if (aura.getTriggers().anyMatch(t -> t.getParamOrDefault("ValidPlayer", "").contains("EnchantedController")
+                && t.ensureAbility() != null && t.ensureAbility().getApi() == ApiType.Draw)) {
+            return OWN_BEST;
+        }
+        if (aura.getSpellAbilities().anyMatch(a -> a.isActivatedAbility() && a.getApi() == ApiType.Tap
+                && "Enchanted".equals(a.getParam("Defined")))) {
+            return "HighestEvaluation";
+        }
+        return null;
+    }
+
     private static boolean onlyBuffsEnchanted(final Card aura) {
         boolean buffs = false;
         for (final StaticAbility st : aura.getStaticAbilities()) {
@@ -1531,9 +1574,8 @@ public class AttachAi extends SpellAbilityAi {
         // Light of Promise: an Aura whose script has no AttachAILogic. With no logic, attachGeneralAI
         // chose nothing unless forced, so such an Aura was never cast. One that only gives the
         // enchanted creature something -- a trigger, more power or toughness, keywords -- is a pump.
-        if (logic == null && attachSource.isAura() && onlyBuffsEnchanted(attachSource)
-                && AiController.fixesCastVetoes(aiPlayer)) {
-            logic = "Pump";
+        if (logic == null && attachSource.isAura() && AiController.fixesCastVetoes(aiPlayer)) {
+            logic = inferLogic(attachSource, sa);
         }
         Card c = attachGeneralAI(aiPlayer, sa, prefList, mandatory, attachSource, logic);
 
@@ -1654,7 +1696,7 @@ public class AttachAi extends SpellAbilityAi {
             c = attachAIReanimatePreference(sa, prefList, mandatory, attachSource);
         } else if ("SpecificCard".equals(logic)) {
             c = attachAISpecificCardPreference(sa, prefList, mandatory, attachSource);
-        } else if ("HighestEvaluation".equals(logic)) {
+        } else if ("HighestEvaluation".equals(logic) || OWN_BEST.equals(logic)) {
             c = attachAIHighestEvaluationPreference(prefList);
         }
 

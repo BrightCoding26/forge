@@ -1446,6 +1446,11 @@ public class ComputerUtil {
             return true;
         }
 
+        // Cyberdrive Awakener: what it turns into creatures for this turn should be able to attack
+        if (AiController.fixesCastVetoes(ai) && LostTrigger.wantsCombat(ai, card)) {
+            return true;
+        }
+
         if (cardState.hasKeyword(Keyword.EXALTED) || cardState.hasKeyword(Keyword.EXTORT)) {
             return true;
         }

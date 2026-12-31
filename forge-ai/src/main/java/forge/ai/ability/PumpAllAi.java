@@ -692,6 +692,13 @@ public class PumpAllAi extends PumpAiBase {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
 
+        // Network Marauder: "all artifact creature cards you own perpetually get +1/+1"
+        if (!sa.usesTargeting() && !sa.isCurse() && sa.getParamOrDefault("ValidCards", "").matches("[^,]*You(Own|Ctrl)[^,]*(,[^,]*You(Own|Ctrl)[^,]*)*")
+                && !sa.getParamOrDefault("NumAtt", "").startsWith("-") && !sa.getParamOrDefault("NumDef", "").startsWith("-")
+                && AiController.fixesCastVetoes(ai)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+
         // important to call canPlay first so targets are added if needed
         AiAbilityDecision decision = canPlay(ai, sa);
         if (mandatory && !decision.decision().willingToPlay()) {

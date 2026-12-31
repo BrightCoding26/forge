@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.ai.LostTrigger;
 import forge.game.phase.PhaseType;
 import forge.game.phase.PhaseHandler;
 import forge.game.combat.Combat;
@@ -96,6 +97,10 @@ public class AnimateAllAi extends SpellAbilityAi {
         // refusing this one vetoed the saga. Giving only the AI's own creatures something costs it
         // nothing.
         if (!sa.hasParam("AILogic") && onlyAddsToOwnCreatures(sa) && AiController.fixesCastVetoes(aiPlayer)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        // Cyberdrive Awakener: "each noncreature artifact you control becomes a 4/4 artifact creature until end of turn"
+        if (!sa.hasParam("AILogic") && LostTrigger.makesAttackers(sa) && AiController.fixesCastVetoes(aiPlayer)) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return canPlay(aiPlayer, sa);

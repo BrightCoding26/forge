@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.game.combat.CombatUtil;
 import forge.ai.*;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
@@ -54,6 +55,10 @@ final class OwnEffect {
         if (statics.size() == 1 && triggers.isEmpty() && "CombatDamageToughness".equals(statics.get(0).get("Mode")) && sa.usesTargeting()) {
             return byToughness(ai, sa);
         }
+        if (statics.size() == 1 && triggers.isEmpty() && "MustAttack".equals(statics.get(0).get("Mode")) && !sa.usesTargeting()
+                && statics.get(0).getOrDefault("ValidCreature", "").equals("Creature.OppCtrl")) {
+            return forceAttack(ai);
+        }
         if (addsLoyalty(sa)) {
             return !ownMain ? no(AiPlayDecision.AnotherTime) : sa.usesTargeting() ? aimLoyalty(ai, sa, statics, triggers) : yes();
         }
@@ -65,6 +70,26 @@ final class OwnEffect {
             return yes(); // Recommission: what the Effect adds to what follows. What follows is judged on its own.
         }
         return null;
+    }
+
+    /** Bident of Thassa: their creatures must attack this turn, into blockers that kill them for nothing. */
+    private static AiAbilityDecision forceAttack(final Player ai) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final Player opp = ph.getPlayerTurn();
+        if (!opp.isOpponentOf(ai) || !ph.getPhase().isBefore(PhaseType.COMBAT_BEGIN) || !ai.getGame().getStack().isEmpty()) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final List<Card[]> gifts = ControlledTurn.badAttacks(opp, ai);
+        int value = 0;
+        int damage = 0;
+        for (final Card[] pair : gifts) {
+            value += ComputerUtilCard.evaluateCreature(pair[0]);
+            damage -= pair[0].getNetCombatDamage();
+        }
+        for (final Card c : opp.getCreaturesInPlay()) {
+            damage += CombatUtil.canAttack(c, ai) ? c.getNetCombatDamage() : 0;
+        }
+        return value >= 150 && damage < ai.getLife() / 3 ? yes() : no(AiPlayDecision.CantPlayAi);
     }
 
     /** Emry, Zul Ashur, Jace, Liliana: a card in the graveyard that the AI would cast and can pay for on top of this. */

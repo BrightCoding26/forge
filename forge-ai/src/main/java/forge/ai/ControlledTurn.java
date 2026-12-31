@@ -20,7 +20,7 @@ import java.util.List;
  * controlling an opponent did nothing at all. Here the turn is wasted: no lands, no spells, and an attack only with
  * the creatures that one of the controller's untapped creatures will kill without dying.
  */
-final class ControlledTurn extends PlayerControllerAi {
+public final class ControlledTurn extends PlayerControllerAi {
     private final Player master;
 
     ControlledTurn(final Game game, final Player victim, final LobbyPlayerAi lobby, final Player master) {
@@ -45,7 +45,7 @@ final class ControlledTurn extends PlayerControllerAi {
     }
 
     /** Pairs of a creature of the victim and the creature of the controller that eats it. */
-    static List<Card[]> badAttacks(final Player victim, final Player master) {
+    public static List<Card[]> badAttacks(final Player victim, final Player master) {
         final List<Card[]> out = new ArrayList<>();
         final CardCollection attackers = new CardCollection(victim.getCreaturesInPlay());
         ComputerUtilCard.sortByEvaluateCreature(attackers);

@@ -89,6 +89,9 @@ public class ChooseGenericAi extends SpellAbilityAi {
                 }
             }
         }
+        if (EnteringChoice.isOne(sa) && AiController.fixesCastVetoes(aiPlayer)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay); // Frostcliff Siege: either choice is good to have
+        }
         return super.doTriggerNoCost(aiPlayer, sa, mandatory);
     }
 
@@ -98,6 +101,9 @@ public class ChooseGenericAi extends SpellAbilityAi {
         final Game game = host.getGame();
         final String logic = sa.getParam("AILogic");
         if (logic == null) {
+            if (EnteringChoice.isOne(sa) && AiController.fixesCastVetoes(player)) {
+                return EnteringChoice.choose(player, host, spells);
+            }
             return spells.get(0);
         } else if ("Random".equals(logic)) {
             return Aggregates.random(spells);

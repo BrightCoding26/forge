@@ -64,6 +64,18 @@ public class DestroyAi extends SpellAbilityAi {
             if (remembered != null && CardLists.filterControlledBy(remembered, ai).isEmpty()) {
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
             }
+            // Genesis Effect: "6 damage to target creature. Destroy target land you control. Create a land." A second half
+            // that can only destroy the AI's own is a cost, and the least of its cards pays it.
+            if (sa.usesTargeting() && sa.getMinTargets() == 1 && sa.getMaxTargets() == 1
+                    && sa.getParamOrDefault("ValidTgts", "").matches("[^,]*YouCtrl[^,]*")) {
+                sa.resetTargets();
+                final Card worst = ComputerUtilCard.getWorstAI(CardLists.getTargetableCards(ai.getCardsIn(ZoneType.Battlefield), sa));
+                if (worst == null || (worst.isCreature() ? ComputerUtilCard.evaluateCreature(worst) > 150 : worst.getCMC() > 1)) {
+                    return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+                }
+                sa.getTargets().add(worst);
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
         }
         return checkApiLogic(ai, sa);
     }

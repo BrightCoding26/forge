@@ -1,5 +1,7 @@
 package forge.ai;
 
+import forge.game.cost.CostTapType;
+import forge.game.cost.CostRemoveCounter;
 import forge.game.card.CardCollectionView;
 import forge.game.cost.CostRemoveAnyCounter;
 import forge.game.cost.CostPayLife;
@@ -61,7 +63,16 @@ public final class TaughtCards {
         if (!sa.isSpell()) {
             return null;
         }
+        if (sa.isSneak()) {
+            return sneak(ai, sa);
+        }
         switch (sa.getHostCard().getName()) {
+        case "Risk Factor":
+            return riskFactor(ai, sa);
+        case "Photon Blast Barrage":
+            return photonBlastBarrage(ai, sa);
+        case "Brazen Bluff":
+            return brazenBluff(ai, sa);
         case "Toxic Deluge":
             return toxicDeluge(ai, sa);
         case "The Meathook Massacre":
@@ -121,7 +132,141 @@ public final class TaughtCards {
         if (hardens(sa)) {
             return harden(ai, sa);
         }
-        return null;
+        if (copiesAbilities(sa)) {
+            return copyAbility(ai, sa);
+        }
+        switch (sa.getHostCard().getName()) {
+        case "Arcum Dagsson":
+            return arcumDagsson(ai, sa);
+        case "Shuri, Wakandan Inventor":
+            return sa.getApi() == ApiType.TargetOnly ? shuri(ai, sa) : null;
+        default:
+            return null;
+        }
+    }
+
+    /** Gogo, Lithoform Engine, Weaver of Harmony: "copy target activated or triggered ability you control". */
+    private static boolean copiesAbilities(final SpellAbility sa) {
+        return sa.getApi() == ApiType.CopySpellAbility && sa.usesTargeting() && sa.getParamOrDefault("TargetType", "").contains("Triggered.YouCtrl");
+    }
+
+    /**
+     * With an ability of its own on the stack that is as good the second time: it draws, makes tokens, hurts the opponent.
+     * CopySpellAbilityAi refuses everything that is not a spell.
+     */
+    private static AiAbilityDecision copyAbility(final Player ai, final SpellAbility sa) {
+        final SpellAbility top = ai.getGame().getStack().isEmpty() ? null : ai.getGame().getStack().peekAbility();
+        if (top == null || top.isSpell() || !ai.equals(top.getActivatingPlayer()) || top.isManaAbility() || top.cantBeCopied()
+                || !sa.canTargetSpellAbility(top) || !goodAgain(ai, top)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final Cost cost = sa.getPayCosts();
+        final boolean choosesX = cost.hasManaCost() && cost.getTotalMana().countX() > 0;
+        if (cost.getCostParts().stream().anyMatch(p -> !(p instanceof CostPartMana || p instanceof CostTap || p instanceof CostRemoveCounter
+                || p instanceof CostTapType || p instanceof CostPayLife)) || (cost.hasSpecificCostType(CostPayLife.class) && ai.getLife() < 10)) {
+            return no(AiPlayDecision.CostNotAcceptable);
+        }
+        if (cost.hasSpecificCostType(CostTapType.class) && !ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai)) {
+            return no(AiPlayDecision.CostNotAcceptable); // the creatures it taps may still want to fight
+        }
+        sa.resetTargets();
+        sa.getTargets().add(top);
+        if (choosesX) {
+            final int times = Math.min(3, ComputerUtilCost.setMaxXValue(sa, ai, false));
+            if (times < 1 || !manaIsSpare(ai, sa, times * cost.getTotalMana().countX())) {
+                return no(AiPlayDecision.CantAffordX);
+            }
+            sa.setXManaCostPaid(times);
+            return yes();
+        }
+        return !cost.hasManaCost() || manaIsSpare(ai, sa, cost.getTotalMana().getCMC()) ? yes() : no(AiPlayDecision.CantAfford);
+    }
+
+    private static boolean goodAgain(final Player ai, final SpellAbility top) {
+        final ApiType api = top.getApi();
+        if (api == null || top.hasParam("UnlessCost") || top.hasParam("ConditionDefined")) {
+            return false;
+        }
+        final String defined = top.getParamOrDefault("Defined", "You");
+        final Object aimed = top.usesTargeting() && top.getTargets().size() == 1 ? top.getTargets().get(0) : null;
+        switch (api) {
+        case Draw:
+            return ("You".equals(defined) || ai.equals(aimed)) && ai.getCardsIn(ZoneType.Library).size() > 15;
+        case Dig:
+        case Seek:
+        case MakeCard:
+            return !top.usesTargeting() && ai.getCardsIn(ZoneType.Library).size() > 15;
+        case Token:
+            return !top.usesTargeting() && "You".equals(top.getParamOrDefault("TokenOwner", "You"));
+        case Investigate:
+        case Amass:
+        case Connive:
+            return true;
+        case ChangeZone:
+            return !top.usesTargeting() && "Library".equals(top.getParam("Origin"));
+        case PutCounter:
+        case PutCounterAll:
+            return "P1P1".equals(top.getParam("CounterType")) && !top.isCurse()
+                    && (!(aimed instanceof Card c) || c.getController().equals(ai));
+        case LoseLife:
+        case DealDamage:
+            return top.usesTargeting() ? aimed instanceof Player p && p.isOpponentOf(ai) : defined.contains("Opponent");
+        default:
+            return false;
+        }
+    }
+
+    /** "Target artifact creature's controller sacrifices it, and may put a noncreature artifact from the library into play." */
+    private static AiAbilityDecision arcumDagsson(final Player ai, final SpellAbility sa) {
+        final Card prize = ComputerUtilCard.getMostExpensivePermanentAI(CardLists.filter(ai.getCardsIn(ZoneType.Library),
+                c -> c.isArtifact() && !c.isCreature() && c.isPermanent()));
+        sa.resetTargets();
+        final CardCollection own = CardLists.filter(CardLists.getTargetableCards(ai.getCreaturesInPlay(), sa), c -> !c.isCommander());
+        final Card given = ComputerUtilCard.getWorstCreatureAI(own);
+        if (!ai.getGame().getStack().isEmpty() || prize == null || given == null
+                || prize.getCMC() < (given.isToken() ? 3 : given.getCMC() + 2)) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(given);
+        return yes();
+    }
+
+    /** "Target artifact you control becomes a copy of a second target artifact you control until end of turn." */
+    private static AiAbilityDecision shuri(final Player ai, final SpellAbility sa) {
+        final SpellAbility model = sa.getSubAbility();
+        if (model == null || !ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai) || !ai.getGame().getStack().isEmpty()) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        model.resetTargets();
+        final CardCollection own = CardLists.filter(ai.getCardsIn(ZoneType.Battlefield), c -> c.isArtifact() && sa.canTarget(c));
+        final Card best = ComputerUtilCard.getBestCreatureAI(CardLists.filter(own, c -> c.isCreature() && c.getNetPower() >= 4));
+        final Card small = best == null ? null : CardLists.filter(own, c -> c != best && !c.isTapped() && !c.isSick() && !c.isEquipment()
+                && !c.isLand() && (!c.isCreature() || c.getNetPower() + 2 < best.getNetPower())).stream()
+                .min(java.util.Comparator.comparingInt(Trade::value)).orElse(null);
+        if (small == null || !ComputerUtilCard.doesSpecifiedCreatureAttackAI(ai, best)) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(small);
+        model.getTargets().add(best);
+        return yes();
+    }
+
+    /** "Target opponent may have this deal 4 damage to them. If they don't, you draw three cards." Good either way. */
+    private static AiAbilityDecision riskFactor(final Player ai, final SpellAbility sa) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final boolean beforeOwnTurn = ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn());
+        if (!ai.getGame().getStack().isEmpty() || !(beforeOwnTurn || (ph.is(PhaseType.MAIN2, ai) && manaIsSpare(ai, sa, 3)))
+                || ai.getCardsIn(ZoneType.Library).size() < 10) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        final Player opp = ai.getWeakestOpponent();
+        if (opp == null || !sa.canTarget(opp)) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(opp);
+        return yes();
     }
 
     /**
@@ -136,6 +281,14 @@ public final class TaughtCards {
         final String amount = sa.getParam(drains ? "LifeAmount" : "NumDmg");
         if (amount == null || !amount.matches("[0-9]+")) {
             return false;
+        }
+        if (sa.hasParam("DividedAsYouChoose") || (sa.usesTargeting() && sa.getMinTargets() > 1)) {
+            return false;
+        }
+        for (SpellAbility rest = sa.getSubAbility(); rest != null; rest = rest.getSubAbility()) {
+            if (rest.usesTargeting() && rest.getMinTargets() > 0) {
+                return false; // it would need targets of its own
+            }
         }
         final Player opp = ai.getWeakestOpponent();
         if (opp == null || !opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()
@@ -415,6 +568,64 @@ public final class TaughtCards {
         final int available = ComputerUtilMana.getAvailableManaEstimate(ai);
         return !ai.getCardsIn(ZoneType.Hand).anyMatch(c -> c != sa.getHostCard() && c.isPermanent() && !c.isLand()
                 && c.getCMC() <= available && c.getCMC() > available - cost);
+    }
+
+    /**
+     * Sneak: after blocks, return an attacker nobody blocked and cast this for its cheaper cost. The attacker's damage is
+     * lost and it has to be cast again, so it must be the smaller card. Null when that is so: the spell's own AI decides.
+     */
+    private static AiAbilityDecision sneak(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        final Combat combat = ai.getGame().getCombat();
+        if (combat == null || !ai.getGame().getPhaseHandler().is(PhaseType.COMBAT_DECLARE_BLOCKERS, ai)) {
+            return no(AiPlayDecision.WaitForCombat);
+        }
+        final CardCollection unblocked = CardLists.filter(combat.getUnblockedAttackers(), c -> c.getController().equals(ai));
+        if (unblocked.isEmpty() || winsAlready(ai, combat)) {
+            return no(AiPlayDecision.CantPlayAi);
+        }
+        CardLists.sortByPowerAsc(unblocked); // the one ComputerUtil.chooseReturnType gives back
+        final Card back = unblocked.get(0);
+        final boolean smaller = !back.isToken() && back.getCMC() <= Math.max(2, host.getCMC() - 1)
+                || back.isToken() && ComputerUtilCard.evaluateCreature(back) <= 130;
+        final boolean hitsAsHard = !host.isCreature() || host.getNetPower() >= back.getNetPower();
+        return smaller && hitsAsHard ? null : no(AiPlayDecision.CostNotAcceptable);
+    }
+
+    private static boolean winsAlready(final Player ai, final Combat combat) {
+        return ai.getOpponents().stream().anyMatch(p -> ComputerUtilCombat.lifeThatWouldRemain(p, combat) <= 0);
+    }
+
+    /** 1 damage, and X copies of it: the best creature that dies to all of them together, for no more mana than that takes. */
+    private static AiAbilityDecision photonBlastBarrage(final Player ai, final SpellAbility sa) {
+        final int most = ComputerUtilCost.setMaxXValue(sa, ai, false);
+        final CardCollection prey = CardLists.filter(CardLists.getTargetableCards(ai.getOpponents().getCreaturesInPlay(), sa),
+                c -> !c.hasKeyword(Keyword.INDESTRUCTIBLE) && ComputerUtilCombat.getDamageToKill(c, false) <= most + 1
+                        && ComputerUtilCombat.predictDamageTo(c, 1, sa.getHostCard(), false) == 1);
+        final Card best = ComputerUtilCard.getBestCreatureAI(prey);
+        if (best == null || ComputerUtilCard.evaluateCreature(best) < 110) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.setXManaCostPaid(Math.max(0, ComputerUtilCombat.getDamageToKill(best, false) - 1));
+        sa.resetTargets();
+        sa.getTargets().add(best);
+        return yes();
+    }
+
+    /** Their spell is exiled, or a spell of the AI's is free: good whenever theirs matters, or the AI's does. */
+    private static AiAbilityDecision brazenBluff(final Player ai, final SpellAbility sa) {
+        final SpellAbility theirs = ai.getGame().getStack().peekAbility();
+        if (theirs == null || !theirs.isSpell() || !theirs.getActivatingPlayer().isOpponentOf(ai) || !sa.canTargetSpellAbility(theirs)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final int free = ai.getCardsIn(ZoneType.Hand).stream().filter(c -> c != sa.getHostCard() && !c.isLand() && !c.isCreature())
+                .mapToInt(Card::getCMC).max().orElse(0);
+        if (theirs.getHostCard().getCMC() < 3 && free < 4) {
+            return no(AiPlayDecision.CantPlayAi);
+        }
+        sa.resetTargets();
+        sa.getTargets().add(theirs);
+        return yes();
     }
 
     // -- abilities ---------------------------------------------------------------------------

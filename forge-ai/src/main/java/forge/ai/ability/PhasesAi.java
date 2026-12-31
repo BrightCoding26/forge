@@ -59,6 +59,14 @@ public class PhasesAi extends SpellAbilityAi {
         if (tgt == null) {
             if (mandatory) {
                 return new AiAbilityDecision(50, AiPlayDecision.MandatoryPlay);
+            } else if (sa.hasParam("AllValid") && AiController.fixesCastVetoes(aiPlayer)) {
+                // The City on the Edge of Forever: everything phases out, for good as long as its token lives
+                final CardCollection all = CardLists.getValidCards(aiPlayer.getGame().getCardsIn(ZoneType.Battlefield),
+                        sa.getParam("AllValid").split(","), aiPlayer, sa.getHostCard(), sa);
+                final int theirs = ComputerUtilCard.evaluatePermanentList(CardLists.filterControlledBy(all, aiPlayer.getOpponents()));
+                final int mine = ComputerUtilCard.evaluatePermanentList(CardLists.filterControlledBy(all, aiPlayer));
+                return theirs > mine + 3 ? new AiAbilityDecision(100, AiPlayDecision.WillPlay)
+                        : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             } else {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }

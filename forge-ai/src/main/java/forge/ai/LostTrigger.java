@@ -1,5 +1,8 @@
 package forge.ai;
 
+import forge.game.zone.ZoneType;
+import forge.game.card.CardLists;
+import forge.game.trigger.TriggerType;
 import forge.ai.simulation.LegalityGuard;
 import forge.game.keyword.Keyword;
 import forge.game.ability.ApiType;
@@ -21,7 +24,7 @@ import forge.game.trigger.Trigger;
  * neither was Dowsing Device. So: such an ability no longer holds the card back when the rest of the
  * card is worth its mana, or when there is mana to spare and nothing better came of waiting.
  */
-final class LostTrigger {
+public final class LostTrigger {
     /** With this much more mana than the card costs, holding it for a better moment wastes more than the bonus. */
     private static final int SPARE_MANA = 2;
 
@@ -51,13 +54,33 @@ final class LostTrigger {
         return false;
     }
 
+    /** Artifacts or lands of the AI's own become creatures that can attack, until the turn ends. */
+    public static boolean makesAttackers(final SpellAbility sa) {
+        return sa.getApi() == ApiType.AnimateAll && !sa.usesTargeting() && !sa.hasParam("Duration")
+                && sa.getParamOrDefault("ValidCards", "").matches("[^,]*nonCreature[^,]*YouCtrl[^,]*")
+                && sa.getParamOrDefault("Power", "").matches("[2-9]") && !sa.hasParam("RemoveAllAbilities");
+    }
+
+    /** It does that on entering, and there is something for it to turn into an attacker. */
+    static boolean wantsCombat(final Player ai, final Card card) {
+        for (final Trigger t : card.getTriggers()) {
+            if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
+                    && t.getParamOrDefault("ValidCard", "").contains("Self") && t.ensureAbility() != null && makesAttackers(t.ensureAbility())) {
+                return CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), t.ensureAbility().getParam("ValidCards"), ai, card, t.ensureAbility())
+                        .anyMatch(c -> !c.isTapped() && !c.isSick());
+            }
+        }
+        return false;
+    }
+
     /** The ability does nothing, or nothing bad, when it is made to happen now. */
     private static boolean harmless(final Player ai, final SpellAbility sa) {
         if (sa.isKeyword(Keyword.EXPLOIT)) {
             return true; // "you may sacrifice a creature"
         }
         if (!sa.usesTargeting()) {
-            return false;
+            // Captain's Tutelage: "enchanted creature gains first strike until end of turn", and nothing is enchanted yet
+            return sa.getApi() == ApiType.Pump && "Enchanted".equals(sa.getParam("Defined")) && helpsItsTarget(sa) && restIsHarmless(ai, sa);
         }
         if (!sa.getTargetRestrictions().hasCandidates(sa)) {
             return sa.getMinTargets() > 0 || restIsHarmless(ai, sa); // without a target it leaves the stack
@@ -99,8 +122,13 @@ final class LostTrigger {
         if (card.isCreature()) {
             return card.getNetPower() + card.getNetToughness() + (card.hasKeyword("Flying") ? 1 : 0) >= 2 * cmc - 1;
         }
-        if (card.isSaga() || card.isAura()) {
+        if (card.isSaga()) {
             return false; // the first chapter is most of what a turn-one Saga is waiting for
+        }
+        if (card.isAura()) {
+            // War Squeak: what the Aura gives for good is the card, "can't block this turn" is the extra
+            return trigger != null && trigger.ensureAbility() != null && trigger.ensureAbility().getApi() == ApiType.Pump
+                    && card.getStaticAbilities().anyMatch(st -> st.hasParam("AddPower") || st.hasParam("AddKeyword"));
         }
         return !card.getStaticAbilities().isEmpty()
                 || card.getTriggers().anyMatch(t -> t != trigger && !t.isChapter())
