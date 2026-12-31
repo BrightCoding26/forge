@@ -43,7 +43,7 @@ import forge.game.zone.ZoneType;
  */
 public final class TaughtCards {
     /** What a card is worth, in the units of ComputerUtilCard.evaluateCreature: a sweep must gain this much. */
-    private static final int WORTH_A_SWEEP = 200;
+    static final int WORTH_A_SWEEP = 200;
     private static final int LIFE_POINT = 12;
 
     private TaughtCards() {
@@ -69,6 +69,12 @@ public final class TaughtCards {
         switch (sa.getHostCard().getName()) {
         case "Risk Factor":
             return riskFactor(ai, sa);
+        case "Brought Back":
+            return MoreTaughtCards.broughtBack(ai, sa);
+        case "White Sun's Twilight":
+            return MoreTaughtCards.whiteSunsTwilight(ai, sa);
+        case "Veil of Summer":
+            return MoreTaughtCards.veilOfSummer(ai, sa);
         case "Photon Blast Barrage":
             return photonBlastBarrage(ai, sa);
         case "Brazen Bluff":
@@ -88,7 +94,10 @@ public final class TaughtCards {
         case "Rally the Ancestors":
             return rallyTheAncestors(ai, sa);
         case "Time Stop":
+        case "Discontinuity":
             return timeStop(ai);
+        case "Glorious End":
+            return MoreTaughtCards.gloriousEnd(ai);
         case "Last March of the Ents":
             return lastMarchOfTheEnts(ai, sa);
         case "Seize the Storm":
@@ -98,7 +107,8 @@ public final class TaughtCards {
         case "Shatter the Sky":
             return shatterTheSky(ai);
         default:
-            return rummages(sa) ? rummage(ai, sa) : flings(sa) ? fling(ai, sa) : replays(sa) ? replay(ai, sa)
+            final AiAbilityDecision more = MoreTaughtCards.spell(ai, sa);
+            return more != null ? more : rummages(sa) ? rummage(ai, sa) : flings(sa) ? fling(ai, sa) : replays(sa) ? replay(ai, sa)
                     : cantrips(sa) ? cantrip(ai, sa) : null;
         }
     }
@@ -134,6 +144,10 @@ public final class TaughtCards {
         }
         if (copiesAbilities(sa)) {
             return copyAbility(ai, sa);
+        }
+        final AiAbilityDecision more = MoreTaughtCards.ability(ai, sa);
+        if (more != null) {
+            return more;
         }
         switch (sa.getHostCard().getName()) {
         case "Arcum Dagsson":
@@ -547,15 +561,15 @@ public final class TaughtCards {
         return !handWaits && (left >= 3 || (landDrop && left >= 1)) ? yes() : no(AiPlayDecision.AnotherTime);
     }
 
-    private static AiAbilityDecision yes() {
+    static AiAbilityDecision yes() {
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
     }
 
-    private static AiAbilityDecision no(final AiPlayDecision why) {
+    static AiAbilityDecision no(final AiPlayDecision why) {
         return new AiAbilityDecision(0, why);
     }
 
-    private static boolean ownMain(final Player ai) {
+    static boolean ownMain(final Player ai) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         return ph.is(PhaseType.MAIN1, ai) || ph.is(PhaseType.MAIN2, ai);
     }
@@ -564,7 +578,7 @@ public final class TaughtCards {
      * No permanent in the hand would have to wait because {@code sa} used up its mana. Instants and sorceries do not
      * count: one still in the hand at this point is waiting for its moment, not for mana.
      */
-    private static boolean manaIsSpare(final Player ai, final SpellAbility sa, final int cost) {
+    static boolean manaIsSpare(final Player ai, final SpellAbility sa, final int cost) {
         final int available = ComputerUtilMana.getAvailableManaEstimate(ai);
         return !ai.getCardsIn(ZoneType.Hand).anyMatch(c -> c != sa.getHostCard() && c.isPermanent() && !c.isLand()
                 && c.getCMC() <= available && c.getCMC() > available - cost);
@@ -614,7 +628,7 @@ public final class TaughtCards {
 
     /** Their spell is exiled, or a spell of the AI's is free: good whenever theirs matters, or the AI's does. */
     private static AiAbilityDecision brazenBluff(final Player ai, final SpellAbility sa) {
-        final SpellAbility theirs = ai.getGame().getStack().peekAbility();
+        final SpellAbility theirs = ai.getGame().getStack().isEmpty() ? null : ai.getGame().getStack().peekAbility();
         if (theirs == null || !theirs.isSpell() || !theirs.getActivatingPlayer().isOpponentOf(ai) || !sa.canTargetSpellAbility(theirs)) {
             return no(AiPlayDecision.AnotherTime);
         }

@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.game.spellability.OptionalCost;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import forge.ai.*;
@@ -1139,6 +1140,10 @@ public class DamageDealAi extends DamageAiBase {
         if ("X".equals(damage) && "Count$Converge".equals(sa.getSVar("X")) && !source.isInZone(ZoneType.Stack)
                 && AiController.fixesCastVetoes(sa.getActivatingPlayer())) {
             return ComputerUtilMana.getConvergeCount(sa, sa.getActivatingPlayer());
+        }
+        if (MoreTaughtCards.showsPower(sa) && sa.isOptionalCostPaid(OptionalCost.Generic) && !source.isInZone(ZoneType.Stack)
+                && AiController.fixesCastVetoes(sa.getActivatingPlayer())) {
+            return MoreTaughtCards.powerShown(sa.getActivatingPlayer(), sa);
         }
 
         return AbilityUtils.calculateAmount(source, damage, sa);

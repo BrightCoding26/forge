@@ -1446,8 +1446,9 @@ public class ComputerUtil {
             return true;
         }
 
-        // Cyberdrive Awakener: what it turns into creatures for this turn should be able to attack
-        if (AiController.fixesCastVetoes(ai) && LostTrigger.wantsCombat(ai, card)) {
+        // Cyberdrive Awakener: what it turns into creatures for this turn should be able to attack.
+        // Otepec Huntmaster: a creature that can be given haste should attack at once.
+        if (AiController.fixesCastVetoes(ai) && (LostTrigger.wantsCombat(ai, card) || MoreTaughtCards.canGetHaste(ai, card))) {
             return true;
         }
 

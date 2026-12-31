@@ -501,6 +501,11 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
             Cost fullCost = opt.getCost().copy().add(costSoFar);
             SpellAbility fullCostSa = chosen.copyWithDefinedCost(fullCost);
 
+            if (MoreTaughtCards.showsPower(chosen) && AiController.fixesCastVetoes(payer)
+                    && MoreTaughtCards.powerShown(payer, fullCostSa) <= 3) {
+                continue; // Dragon's Fire: no Dragon that would make it stronger
+            }
+
             if (opt.getType() == OptionalCost.Kicker1 || opt.getType() == OptionalCost.Kicker2) {
                 SpellAbility kickedSaCopy = fullCostSa.copy();
                 kickedSaCopy.addOptionalCost(opt.getType());
