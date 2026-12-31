@@ -1,0 +1,91 @@
+package forge.ai;
+
+import forge.game.ability.ApiType;
+import forge.game.card.Card;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.spellability.AbilitySub;
+import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
+
+/**
+ * A permanent whose entering ability, or first Saga chapter, the AI would not choose right now.
+ *
+ * AiController.checkETBEffects vetoes the whole card for that, and it is right to when the ability would
+ * hurt: "when this enters, sacrifice a creature". But most of these refusals only mean that the ability
+ * has nothing good to do yet -- no card in the graveyard to return, "up to one target" with no target
+ * worth it, a creature to give deathtouch to that is not fighting -- and then casting the card costs
+ * nothing but the lost bonus. Astelli Reclaimer, a 5/4 flyer for five, was never cast in any game, and
+ * neither was Dowsing Device. So: such an ability no longer holds the card back when the rest of the
+ * card is worth its mana, or when there is mana to spare and nothing better came of waiting.
+ */
+final class LostTrigger {
+    /** With this much more mana than the card costs, holding it for a better moment wastes more than the bonus. */
+    private static final int SPARE_MANA = 2;
+
+    private LostTrigger() {
+    }
+
+    /** Whether to cast {@code card} although {@code refused}, its entering ability, would come to nothing. */
+    static boolean worthCasting(final Player ai, final SpellAbility cast, final Card card, final SpellAbility refused,
+            final Trigger trigger) {
+        return harmless(ai, refused) && (goodWithoutIt(card, trigger) || manaToSpare(ai, cast, card));
+    }
+
+    /** The ability does nothing, or nothing bad, when it is made to happen now. */
+    private static boolean harmless(final Player ai, final SpellAbility sa) {
+        if (!sa.usesTargeting()) {
+            return false;
+        }
+        if (!sa.getTargetRestrictions().hasCandidates(sa)) {
+            return sa.getMinTargets() > 0 || restIsHarmless(ai, sa); // without a target it leaves the stack
+        }
+        if (sa.getMinTargets() == 0) {
+            return restIsHarmless(ai, sa);
+        }
+        if (sa.getTargetRestrictions().getAllCandidates(sa).stream()
+                .allMatch(e -> e instanceof Card c && c.getController().isOpponentOf(ai))) {
+            return !helpsItsTarget(sa) && restIsHarmless(ai, sa);
+        }
+        return helpsItsTarget(sa) && restIsHarmless(ai, sa);
+    }
+
+    private static boolean restIsHarmless(final Player ai, final SpellAbility sa) {
+        final AbilitySub rest = sa.getSubAbility();
+        if (rest == null) {
+            return true;
+        }
+        sa.resetTargets();
+        return SpellApiToAi.Converter.get(rest).chkDrawbackWithSubs(ai, rest).willingToPlay();
+    }
+
+    private static boolean helpsItsTarget(final SpellAbility sa) {
+        if (sa.isCurse()) {
+            return false;
+        }
+        if (sa.getApi() == ApiType.Pump) {
+            return !sa.getParamOrDefault("NumAtt", "").startsWith("-") && !sa.getParamOrDefault("NumDef", "").startsWith("-");
+        }
+        return sa.getApi() == ApiType.PutCounter && "P1P1".equals(sa.getParam("CounterType"));
+    }
+
+    /** A creature with a body worth its mana, or a permanent that does something besides entering. */
+    private static boolean goodWithoutIt(final Card card, final Trigger trigger) {
+        final int cmc = card.getCMC();
+        if (card.isCreature()) {
+            return card.getNetPower() + card.getNetToughness() + (card.hasKeyword("Flying") ? 1 : 0) >= 2 * cmc - 1;
+        }
+        if (card.isSaga() || card.isAura()) {
+            return false; // the first chapter is most of what a turn-one Saga is waiting for
+        }
+        return !card.getStaticAbilities().isEmpty()
+                || card.getTriggers().anyMatch(t -> t != trigger && !t.isChapter())
+                || card.getSpellAbilities().anyMatch(SpellAbility::isActivatedAbility)
+                || (trigger != null && !trigger.getParamOrDefault("ValidCard", "").equals("Card.Self"));
+    }
+
+    private static boolean manaToSpare(final Player ai, final SpellAbility cast, final Card card) {
+        return ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai)
+                && ComputerUtilMana.getAvailableManaEstimate(ai) >= card.getCMC() + SPARE_MANA;
+    }
+}

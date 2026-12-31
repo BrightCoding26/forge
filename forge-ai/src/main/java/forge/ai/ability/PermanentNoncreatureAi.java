@@ -79,7 +79,11 @@ public class PermanentNoncreatureAi extends PermanentAi {
         final String sourceName = ComputerUtilAbility.getAbilitySourceName(sa);
         final Game game = ai.getGame();
 
-        if (hatesActivatedAbilitiesNobodyUses(ai, host)) {
+        // The Immortal Sun also draws, makes spells cheaper and creatures bigger: only a card that does nothing else waits
+        // for an ability to stop.
+        final boolean doesMore = AiController.fixesCastVetoes(ai)
+                && (host.getStaticAbilities().size() > 1 || !host.getTriggers().isEmpty());
+        if (!doesMore && hatesActivatedAbilitiesNobodyUses(ai, host)) {
             return new AiAbilityDecision(0, AiPlayDecision.DoesntImpactGame); // Stony Silence against no artifact ability (#6105)
         }
 

@@ -540,6 +540,9 @@ public class AiController {
                     // trigger will not run due to lack of targets and we 1. desperately need a creature or 2. are happy about that
                     continue;
                 }
+                if (api == null && fixCastVetoes && LostTrigger.worthCasting(player, sa, card, exSA, tr)) {
+                    continue;
+                }
                 if (DEBUG_CAST_AI) {
                     System.out.println("CastAiDebug:   ETB veto on " + card.getName() + ": " + exSA.getApi() + " trigger refused");
                 }
@@ -562,7 +565,9 @@ public class AiController {
                 if (exSA instanceof AbilitySub && !doTrigger(exSA, false)) {
                     // AI would not run this chapter if given the chance
                     // TODO eventually we'll want to consider playing it anyway, especially if Read ahead would still allow an immediate benefit
-                    return false;
+                    if (api != null || !fixCastVetoes || !LostTrigger.worthCasting(player, sa, card, exSA, tr)) {
+                        return false;
+                    }
                 }
 
                 // usually later chapters make use of an earlier one

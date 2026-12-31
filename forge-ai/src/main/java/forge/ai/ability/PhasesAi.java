@@ -1,5 +1,8 @@
 package forge.ai.ability;
 
+import forge.game.phase.PhaseType;
+import forge.game.combat.CombatUtil;
+import forge.game.card.CardCollection;
 import forge.ai.*;
 import forge.game.Game;
 import forge.game.GameEntity;
@@ -39,7 +42,9 @@ public class PhasesAi extends SpellAbilityAi {
 
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         } else {
-            if (!phasesPrefTargeting(tgt, sa, false)) {
+            // Galadriel's Dismissal, kicked: this half has no target, the other half names a player
+            final boolean elsewhere = sa.getMaxTargets() == 0 && AiController.fixesCastVetoes(aiPlayer);
+            if (!elsewhere && !phasesPrefTargeting(tgt, sa, false)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
         }
@@ -100,7 +105,7 @@ public class PhasesAi extends SpellAbilityAi {
     public AiAbilityDecision chkDrawback(Player aiPlayer, SpellAbility sa) {
         final TargetRestrictions tgt = sa.getTargetRestrictions();
 
-        if (tgt != null) {
+        if (tgt != null && !(sa.getMaxTargets() == 0 && AiController.fixesCastVetoes(aiPlayer))) {
             if (!phasesPrefTargeting(tgt, sa, false)) {
                 return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
             }
@@ -128,7 +133,71 @@ public class PhasesAi extends SpellAbilityAi {
 
         // If something in the Human List is causing issues, phase it out
 
-        return false;
+        final Player ai = sa.getActivatingPlayer();
+        if (!AiController.fixesCastVetoes(ai)) {
+            return false;
+        }
+        sa.resetTargets();
+        if (tgt.canTgtPlayer()) {
+            final Player whose = whoseCreaturesPhaseOut(ai);
+            if (whose == null || !sa.canTarget(whose)) {
+                return false;
+            }
+            sa.getTargets().add(whose);
+            return true;
+        }
+        // save what is about to be lost; else, when the attack would hurt badly, the attackers that hurt most
+        CardCollection wanted = Threatened.among(ai, null, CardLists.getTargetableCards(ai.getCardsIn(ZoneType.Battlefield), sa));
+        if (wanted.isEmpty() && attackHurts(ai)) {
+            wanted = CardLists.getTargetableCards(ai.getGame().getCombat().getAttackersOf(ai), sa);
+            CardLists.sortByPowerDesc(wanted);
+        }
+        for (final Card c : wanted) {
+            if (sa.getTargets().size() >= sa.getMaxTargets()) {
+                break;
+            }
+            sa.getTargets().add(c);
+        }
+        return sa.isTargetNumberValid() && !sa.getTargets().isEmpty();
+    }
+
+    /** The opponent has declared an attack that leaves the AI's life in danger, and blocks are still to come. */
+    private static boolean attackHurts(final Player ai) {
+        final Game game = ai.getGame();
+        return game.getCombat() != null && game.getPhaseHandler().getPlayerTurn().isOpponentOf(ai)
+                && game.getPhaseHandler().is(PhaseType.COMBAT_DECLARE_ATTACKERS)
+                && !game.getCombat().getAttackersOf(ai).isEmpty()
+                && ComputerUtilCombat.lifeInDanger(ai, game.getCombat());
+    }
+
+    /**
+     * "Each creature target player controls phases out": the AI's own to save them from a sweep, an attacker's to stop the
+     * attack, or a defender's when the attack that follows would then be lethal. Null when none of that is at hand.
+     */
+    private static Player whoseCreaturesPhaseOut(final Player ai) {
+        final Game game = ai.getGame();
+        final CardCollection mine = ai.getCreaturesInPlay();
+        final CardCollection lost = Threatened.among(ai, null, mine);
+        if (!lost.isEmpty() && 2 * ComputerUtilCard.evaluateCreatureList(lost) >= ComputerUtilCard.evaluateCreatureList(mine)) {
+            return ai;
+        }
+        if (attackHurts(ai)) {
+            return game.getPhaseHandler().getPlayerTurn();
+        }
+        final Player opp = ai.getWeakestOpponent();
+        if (game.getPhaseHandler().is(PhaseType.MAIN1, ai) && game.getStack().isEmpty()
+                && opp.getCreaturesInPlay().anyMatch(Card::isUntapped)) {
+            int power = 0;
+            for (final Card c : mine) {
+                if (CombatUtil.canAttack(c, opp)) {
+                    power += Math.max(0, c.getNetCombatDamage());
+                }
+            }
+            if (power >= opp.getLife()) {
+                return opp;
+            }
+        }
+        return null;
     }
 
     private boolean phasesUnpreferredTargeting(final Game game, final SpellAbility sa, final boolean mandatory) {

@@ -57,6 +57,15 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
     };
 
     public final AiAbilityDecision canPlayWithSubs(final Player aiPlayer, final SpellAbility sa) {
+        if (AiController.fixesCastVetoes(aiPlayer)) {
+            final AiAbilityDecision taught = TaughtCards.canPlay(aiPlayer, sa);
+            if (taught != null) {
+                if (!taught.willingToPlay()) {
+                    traceRefusal("taught ", sa, taught);
+                }
+                return taught;
+            }
+        }
         AiAbilityDecision decision = canPlay(aiPlayer, sa);
         if (!decision.willingToPlay() && !"PlayForSub".equals(sa.getParam("AILogic"))) {
             traceRefusal("", sa, decision);
@@ -282,6 +291,13 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
     public AiAbilityDecision chkDrawbackWithSubs(Player aiPlayer, AbilitySub ab) {
         final AbilitySub subAb = ab.getSubAbility();
         AiAbilityDecision decision = SpellApiToAi.Converter.get(ab).chkDrawback(aiPlayer, ab);
+        // Moment of Glory: "if this spell was cast from a graveyard, also put a counter on each other creature you
+        // control". Cast from the hand, the second half does nothing, and refused the whole card for that. A part whose
+        // own condition is not met says nothing about the rest; one that targets still needs its targets.
+        if (!decision.willingToPlay() && !ab.usesTargeting() && AiController.fixesCastVetoes(aiPlayer)
+                && onlyWhenCastAnotherWay(ab) && !ab.getConditions().areMet(ab)) {
+            decision = new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
         if (!decision.willingToPlay()) {
             traceRefusal("sub-ability ", ab, decision);
             return decision;
@@ -293,6 +309,13 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
         }
 
         return chkDrawbackWithSubs(aiPlayer, subAb);
+    }
+
+    /** The condition is about how the spell was cast, which is known already, not about what an earlier part will do. */
+    private static boolean onlyWhenCastAnotherWay(final SpellAbility sa) {
+        return sa.hasParam("Condition")
+                || ("Self".equals(sa.getParam("ConditionDefined"))
+                && sa.getParamOrDefault("ConditionPresent", "").contains("wasCast"));
     }
 
     /**

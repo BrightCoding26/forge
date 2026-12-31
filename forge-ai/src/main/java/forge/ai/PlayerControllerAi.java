@@ -1747,7 +1747,26 @@ public class PlayerControllerAi extends PlayerController {
     @Override
     public TargetChoices chooseNewTargetsFor(SpellAbility ability, Predicate<GameObject> filter, boolean optional) {
         // AI currently can't do this. But when it can it will need to be based on Ability API
-        return null;
+        if (!brains.fixesCastVetoes() || !ability.usesTargeting()) {
+            return null;
+        }
+        final SpellAbility redirecting = getGame().getStack().isEmpty() ? null : getGame().getStack().peekAbility();
+        final GameObject better = Redirection.betterTarget(player, redirecting, ability, filter);
+        if (better == null) {
+            return null;
+        }
+        final TargetChoices old = ability.getTargets();
+        final Integer divided = ability.isDividedAsYouChoose() ? ability.getTotalDividedValue() : null;
+        ability.resetTargets();
+        ability.getTargets().add(better);
+        if (!ability.isTargetNumberValid()) {
+            ability.setTargets(old);
+            return null;
+        }
+        if (divided != null) {
+            ability.addDividedAllocation(better, divided);
+        }
+        return ability.getTargets();
     }
 
     @Override

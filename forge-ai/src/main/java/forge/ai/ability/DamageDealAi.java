@@ -1134,6 +1134,13 @@ public class DamageDealAi extends DamageAiBase {
         if(sa.hasParam("AIExpectAmount"))
             return AbilityUtils.calculateAmount(source, sa.getParam("AIExpectAmount"), sa);
 
+        // Archaic's Agony: "X damage, where X is the number of colors of mana spent". Nothing is spent yet while the
+        // AI is thinking, so X was 0 and there was never a creature it would kill.
+        if ("X".equals(damage) && "Count$Converge".equals(sa.getSVar("X")) && !source.isInZone(ZoneType.Stack)
+                && AiController.fixesCastVetoes(sa.getActivatingPlayer())) {
+            return ComputerUtilMana.getConvergeCount(sa, sa.getActivatingPlayer());
+        }
+
         return AbilityUtils.calculateAmount(source, damage, sa);
     }
 

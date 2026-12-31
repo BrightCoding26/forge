@@ -35,6 +35,11 @@ public class ChangeTargetsAi extends SpellAbilityAi {
             return doSpellMagnet(sa, topSa, ai);
         }
 
+        // Redirect Lightning, Untimely Malfunction: a new target of the AI's own choosing
+        if (sa.usesTargeting() && sa.isSpell() && !sa.hasParam("DefinedMagnet") && AiController.fixesCastVetoes(ai)) {
+            return Redirection.consider(ai, sa);
+        }
+
         // The AI can't otherwise play this ability, but should at least not
         // miss mandatory activations (e.g. triggers).
         if (sa.isMandatory()) {

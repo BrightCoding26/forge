@@ -596,6 +596,13 @@ public class EffectAi extends SpellAbilityAi {
                         && ComputerUtilCombat.lifeInSeriousDanger(ai, combat)) {
                     return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
                 }
+                // or in answer to a sweep, or to anything else that takes two good creatures or a commander
+                if (!game.getStack().isEmpty() && game.getStack().peekAbility().getActivatingPlayer().isOpponentOf(ai)) {
+                    final CardCollection lost = Threatened.among(ai, null, ai.getCreaturesInPlay());
+                    if (ComputerUtilCard.evaluateCreatureList(lost) >= 400 || lost.anyMatch(Card::isCommander)) {
+                        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                    }
+                }
                 return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
             }
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
@@ -664,6 +671,14 @@ public class EffectAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(final Player aiPlayer, final SpellAbility sa, final boolean mandatory) {
+        // Azusa's Many Journeys, Kardur: "when this enters" or a Saga's chapter makes an Effect for its controller -- an
+        // extra land drop, opposing creatures that must attack someone else. With no AILogic each was refused, and the
+        // permanent was never cast. Such an Effect is the card's gift to whoever controls it. One with a target is still
+        // judged below: it needs the right one.
+        if (!sa.hasParam("AILogic") && !sa.usesTargeting() && !sa.hasParam("EffectOwner")
+                && AiController.fixesCastVetoes(aiPlayer)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
         if (sa.hasParam("AILogic")) {
             if (canPlay(aiPlayer, sa).willingToPlay()) {
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);

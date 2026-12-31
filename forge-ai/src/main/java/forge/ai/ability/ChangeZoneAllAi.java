@@ -160,7 +160,9 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlaySa);
                 }
                 Player oppTarget = oppList.max(PlayerPredicates.compareByZoneSize(origin));
-                if (oppTarget.getCardsIn(ZoneType.Graveyard).isEmpty()) {
+                // River's Rebuke, Settle the Wreckage: what a player has on the battlefield was only ever returned
+                // or exiled while their graveyard was empty, which has nothing to do with it.
+                if (oppTarget.getCardsIn(ZoneType.Graveyard).isEmpty() || AiController.fixesCastVetoes(ai)) {
                     sa.resetTargets();
                     sa.getTargets().add(oppTarget);
                 } else {
@@ -198,7 +200,10 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
                     .evaluatePermanentList(oppType)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
-            if (game.getPhaseHandler().is(PhaseType.MAIN1, ai) && !aiLogic.equals("Main1")) {
+            // a sweep that spares the AI's own board clears the way for its attack
+            final boolean beforeAttacking = sa.usesTargeting() && AiController.fixesCastVetoes(ai)
+                    && !ai.getCreaturesInPlay().isEmpty();
+            if (game.getPhaseHandler().is(PhaseType.MAIN1, ai) && !aiLogic.equals("Main1") && !beforeAttacking) {
                 return new AiAbilityDecision(0, AiPlayDecision.TimingRestrictions);
             }
         } else if (origin.equals(ZoneType.Graveyard)) {
