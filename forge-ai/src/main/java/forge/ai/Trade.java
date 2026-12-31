@@ -1,5 +1,6 @@
 package forge.ai;
 
+import forge.game.cost.CostDiscard;
 import forge.ai.ability.Threatened;
 import forge.game.cost.CostSacrifice;
 import forge.game.ability.ApiType;
@@ -52,6 +53,37 @@ final class Trade {
                 && (value(c) <= SMALL || comesBack(c)));
         return small.stream().min(Comparator.comparingInt((Card c) -> comesBack(c) ? 0 : value(c))
                 .thenComparingInt(Card::getId)).orElse(null);
+    }
+
+    /**
+     * Mind Stone, the Lockets: a mana source that can be sacrificed for a card. The AI did so at the first chance, often in
+     * the turn it was cast. It is worth its card once the AI has all the mana it can use without it.
+     */
+    static boolean givesUpManaSource(final Player ai, final SpellAbility sa) {
+        final Card source = sa.getHostCard();
+        if (!(sa.getApi() == ApiType.Draw || sa.getApi() == ApiType.Dig) || !sa.isActivatedAbility() || source.isLand()
+                || source.isToken() || source.getManaAbilities().isEmpty() || !ComputerUtilCost.isSacrificeSelfCost(sa.getPayCosts())) {
+            return false;
+        }
+        final int others = CardLists.count(ai.getCardsIn(ZoneType.Battlefield), c -> c != source && !c.isToken() && !c.getManaAbilities().isEmpty());
+        int wanted = 4;
+        for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
+            wanted = Math.max(wanted, c.isLand() ? 0 : c.getCMC());
+        }
+        for (final Card c : ai.getCommanders()) {
+            if (c.isInZone(ZoneType.Command)) {
+                wanted = Math.max(wanted, c.getCMC() + 2 * ai.getCommanderCast(c));
+            }
+        }
+        // two spells a turn are better than one
+        wanted = Math.min(8, ai.getCardsIn(ZoneType.Hand).size() > 1 ? Math.max(6, wanted) : wanted);
+        return others < wanted;
+    }
+
+    /** An ability of a card in the hand that is paid for by discarding that card, other than cycling. */
+    static boolean isChannel(final SpellAbility sa) {
+        final CostDiscard cost = sa.isActivatedAbility() && !sa.isCycling() ? sa.getPayCosts().getCostPartByType(CostDiscard.class) : null;
+        return cost != null && cost.payCostFromSource() && sa.getRestrictions().getZone() == ZoneType.Hand;
     }
 
     /** The amount in this parameter is the power of the creature sacrificed for the spell. */

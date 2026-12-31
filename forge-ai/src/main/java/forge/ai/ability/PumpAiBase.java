@@ -119,6 +119,9 @@ public abstract class PumpAiBase extends SpellAbilityAi {
                 return CombatUtil.canBlockAtLeastOne(card, attackers);
             }
         } else if (keyword.endsWith("CARDNAME can't block.")) {
+            if (ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS) && AiController.fixesCastVetoes(ai)) {
+                return false; // it has blocked by now
+            }
             if (!ph.isPlayerTurn(ai) || ph.getPhase().isAfter(PhaseType.COMBAT_DECLARE_BLOCKERS)
                     || ph.getPhase().isBefore(PhaseType.MAIN1)) {
                 return false;
@@ -171,6 +174,8 @@ public abstract class PumpAiBase extends SpellAbilityAi {
             return false;
         }
 
+        final boolean fixed = AiController.fixesCastVetoes(ai);
+        final boolean blocksDeclared = ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS) && combat != null;
         final boolean evasive = keyword.endsWith("Shadow");
         // give evasive keywords to creatures that can or do attack
         if (evasive) {
@@ -250,6 +255,16 @@ public abstract class PumpAiBase extends SpellAbilityAi {
                     && ((combat.isBlocked(card) || combat.isBlocking(card))
                     && ComputerUtilCombat.combatantWouldBeDestroyed(ai, card, combat));
         } else if (keyword.endsWith("Deathtouch")) {
+            if (fixed && blocksDeclared && newPower > 0) {
+                // the fight is on: does it kill something it would not have killed?
+                for (Card foe : combat.isBlocked(card) ? combat.getBlockers(card) : combat.getAttackersBlockedBy(card)) {
+                    if (!ComputerUtilCombat.combatantWouldBeDestroyed(foe.getController(), foe, combat)
+                            && !ComputerUtilCombat.combatantCantBeDestroyed(foe.getController(), foe)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
             if (ph.isPlayerTurn(opp) && ph.getPhase().equals(PhaseType.COMBAT_DECLARE_ATTACKERS)) {
                 List<Card> attackers = combat.getAttackers();
                 for (Card attacker : attackers) {
@@ -312,6 +327,13 @@ public abstract class PumpAiBase extends SpellAbilityAi {
                     && !CardLists.getNotKeyword(CardLists.filter(opp.getCreaturesInPlay(), CardPredicates.possibleBlockers(card)),
                     Keyword.FLANKING).isEmpty();
         } else if (keyword.startsWith("Trample")) {
+            if (fixed && blocksDeclared && combat.isAttacking(card) && combat.isBlocked(card)) {
+                int absorbed = 0;
+                for (Card blocker : combat.getBlockers(card)) {
+                    absorbed += ComputerUtilCombat.getDamageToKill(blocker, false);
+                }
+                return newPower > absorbed;
+            }
             return !ph.isPlayerTurn(opp) && ((combat != null && combat.isAttacking(card)) || CombatUtil.canAttack(card, opp))
                     && CombatUtil.canBeBlocked(card, null, opp)
                     && !ph.getPhase().isAfter(PhaseType.COMBAT_DECLARE_ATTACKERS)
@@ -332,7 +354,8 @@ public abstract class PumpAiBase extends SpellAbilityAi {
             }
             return combat != null && (combat.isBlocking(card) || (combat.isAttacking(card) && combat.isBlocked(card)));
         } else if (keyword.equals("Lifelink")) {
-            if (newPower <= 0 || ai.canGainLife()) {
+            // the condition was the wrong way round: lifelink was given only while the AI could not gain life
+            if (newPower <= 0 || ai.canGainLife() != fixed) {
                 return false;
             }
             return combat != null && (combat.isAttacking(card) || combat.isBlocking(card));
@@ -360,7 +383,7 @@ public abstract class PumpAiBase extends SpellAbilityAi {
         } else if (keyword.equals("Prevent all combat damage that would be dealt to CARDNAME.")) {
             return combat != null && (combat.isBlocking(card) || combat.isBlocked(card));
         } else if (keyword.equals("Menace")) {
-            return combat != null && combat.isAttacking(card);
+            return combat != null && combat.isAttacking(card) && !(fixed && blocksDeclared); // too late once it is blocked or not
         }
         return true;
     }

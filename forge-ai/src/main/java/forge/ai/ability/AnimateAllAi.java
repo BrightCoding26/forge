@@ -1,5 +1,9 @@
 package forge.ai.ability;
 
+import forge.game.phase.PhaseType;
+import forge.game.phase.PhaseHandler;
+import forge.game.combat.Combat;
+import forge.game.card.CardLists;
 import forge.ai.AiAbilityDecision;
 import forge.ai.AiController;
 import forge.ai.AiPlayDecision;
@@ -42,7 +46,44 @@ public class AnimateAllAi extends SpellAbilityAi {
                 return destroyAll.checkApiLogic(aiPlayer, sub);
             }
         }
+        if (logic.isEmpty() && !sa.usesTargeting() && sa.getParamOrDefault("Power", "").matches("\\d+")
+                && sa.getParamOrDefault("ValidCards", "").matches("Creature[^,]*YouCtrl[^,]*") && AiController.fixesCastVetoes(aiPlayer)) {
+            return overrun(aiPlayer, sa);
+        }
         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    /**
+     * Allosaurus Shepherd: "each Elf you control has base power and toughness 5/5 until end of turn". Asked once
+     * blockers are declared, when what it adds is known: the damage that gets through, and the fights it wins.
+     */
+    private static AiAbilityDecision overrun(final Player ai, final SpellAbility sa) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final Combat combat = ai.getGame().getCombat();
+        if (combat == null || !ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS) || !ai.getGame().getStack().isEmpty()) {
+            return new AiAbilityDecision(0, AiPlayDecision.WaitForCombat);
+        }
+        final int power = Integer.parseInt(sa.getParam("Power"));
+        int damage = 0;
+        int through = 0;
+        int fights = 0;
+        for (final Card c : CardLists.getValidCards(ai.getCreaturesInPlay(), sa.getParam("ValidCards"), ai, sa.getHostCard(), sa)) {
+            final int gain = power - c.getCurrentPower();
+            if (combat.isAttacking(c) && combat.isUnblocked(c) && combat.getDefenderByAttacker(c) instanceof Player) {
+                damage += gain;
+            } else if (combat.isBlocked(c) || combat.isBlocking(c)) {
+                fights += gain > 0 ? 1 : 0;
+            }
+        }
+        for (final Card c : combat.getAttackers()) {
+            if (c.getController().equals(ai) && combat.isUnblocked(c)) {
+                through += c.getNetCombatDamage();
+            }
+        }
+        final Player opp = ai.getWeakestOpponent();
+        final boolean lethal = opp != null && damage > 0 && through < opp.getLife() && through + damage >= opp.getLife();
+        return lethal || fights >= 2 || damage + 4 * fights >= 6 ? new AiAbilityDecision(100, AiPlayDecision.WillPlay)
+                : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
 
     @Override

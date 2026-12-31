@@ -51,6 +51,9 @@ final class OwnEffect {
                 return EffectAi.makeUnblockable(ai, sa, new CardCollection(sa.getHostCard()), false);
             }
         }
+        if (statics.size() == 1 && triggers.isEmpty() && "CombatDamageToughness".equals(statics.get(0).get("Mode")) && sa.usesTargeting()) {
+            return byToughness(ai, sa);
+        }
         if (addsLoyalty(sa)) {
             return !ownMain ? no(AiPlayDecision.AnotherTime) : sa.usesTargeting() ? aimLoyalty(ai, sa, statics, triggers) : yes();
         }
@@ -159,6 +162,29 @@ final class OwnEffect {
         }
         return CardLists.getValidCards(through, trigger.getOrDefault("ValidSource", "Creature.YouCtrl"), ai, source, sa).isEmpty()
                 ? no(AiPlayDecision.CantPlayAi) : yes();
+    }
+
+    /** Bill the Pony, Plagon: an attacker that nobody blocked and that is tougher than it is strong. */
+    private static AiAbilityDecision byToughness(final Player ai, final SpellAbility sa) {
+        final Combat combat = ai.getGame().getCombat();
+        if (combat == null || !ai.getGame().getPhaseHandler().is(PhaseType.COMBAT_DECLARE_BLOCKERS, ai) || !ai.getGame().getStack().isEmpty()) {
+            return no(AiPlayDecision.WaitForCombat);
+        }
+        Card best = null;
+        int gain = 1; // at least two more damage
+        for (final Card c : combat.getAttackers()) {
+            final int more = c.getNetToughness() - c.getNetCombatDamage();
+            if (more > gain && combat.isUnblocked(c) && sa.canTarget(c)) {
+                best = c;
+                gain = more;
+            }
+        }
+        if (best == null) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.resetTargets();
+        sa.getTargets().add(best);
+        return yes();
     }
 
     private static boolean isSelf(final SpellAbility sa, final String valid) {

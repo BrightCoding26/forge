@@ -669,6 +669,11 @@ public class AiController {
                 if (c.hasKeyword(Keyword.CYCLING)) {
                     return false;
                 }
+
+                // nor one that can be discarded for something better (Boseiju, Otawara)
+                if (fixesCastVetoes(player) && c.getSpellAbilities().anyMatch(Trade::isChannel)) {
+                    return false;
+                }
             }
             return c.getAllPossibleAbilities(player, true).stream().anyMatch(
                     la -> la.isLandAbility() && saSideEffects(c, la).willingToPlay()
@@ -2301,7 +2306,14 @@ public class AiController {
             }
         }
 
-        return singleSpellAbilityList(getSpellAbilityToPlay());
+        SpellAbility next = getSpellAbilityToPlay();
+        if (next == null && fixCastVetoes) {
+            next = IdleWalkers.choose(player); // nothing else to do this turn: a planeswalker that has not been used
+            if (next != null && isFailedCast(next)) {
+                next = null;
+            }
+        }
+        return singleSpellAbilityList(next);
     }
 
     /**

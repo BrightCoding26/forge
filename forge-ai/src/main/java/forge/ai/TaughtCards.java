@@ -1,5 +1,8 @@
 package forge.ai;
 
+import forge.game.trigger.TriggerType;
+import forge.game.cost.CostTap;
+import forge.game.cost.CostPartMana;
 import forge.game.spellability.Spell;
 import forge.game.card.CardUtil;
 import forge.ai.ability.Threatened;
@@ -98,7 +101,94 @@ public final class TaughtCards {
         if (buysTopCard(sa)) {
             return buyTopCard(ai, sa);
         }
+        if (eatsGraveyards(sa)) {
+            return eatGraveyard(ai, sa);
+        }
+        if (Trade.givesUpManaSource(ai, sa)) {
+            return no(AiPlayDecision.CostNotAcceptable);
+        }
+        if (cashesIn(sa)) {
+            return cashIn(ai, sa);
+        }
         return null;
+    }
+
+    /** Cryogen Relic: an artifact that draws a card when it leaves, and can be sacrificed for something small on top. */
+    private static boolean cashesIn(final SpellAbility sa) {
+        final Card source = sa.getHostCard();
+        return sa.isActivatedAbility() && ComputerUtilCost.isSacrificeSelfCost(sa.getPayCosts()) && !source.isCreature() && !source.isLand()
+                && (!sa.usesTargeting() || sa.getMinTargets() == 0) && !sa.hasParam("AILogic")
+                && source.getTriggers().anyMatch(t -> "Battlefield".equals(t.getParam("Origin")) && t.getMode() == TriggerType.ChangesZone
+                        && String.valueOf(t.getParam("ValidCard")).contains("Self") && t.ensureAbility() != null
+                        && t.ensureAbility().getApi() == ApiType.Draw);
+    }
+
+    /** At the end of the opponent's turn, or in the second main phase when something of theirs is tapped, with spare mana. */
+    private static AiAbilityDecision cashIn(final Player ai, final SpellAbility sa) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final int mana = sa.getPayCosts().getTotalMana() == null ? 0 : sa.getPayCosts().getTotalMana().getCMC();
+        final boolean beforeOwnTurn = ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn());
+        if (!ai.getGame().getStack().isEmpty() || !(beforeOwnTurn || (ph.is(PhaseType.MAIN2, ai) && manaIsSpare(ai, sa, mana)))) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        if (sa.usesTargeting()) {
+            sa.resetTargets();
+            final CardCollection theirs = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.getController().isOpponentOf(ai));
+            if (!theirs.isEmpty()) {
+                sa.getTargets().add(ComputerUtilCard.getBestAI(theirs));
+            }
+        }
+        return yes();
+    }
+
+    /** Lion Sash, Scavenging Ooze, Unlicensed Hearse: exile cards from graveyards again and again, for next to nothing. */
+    private static boolean eatsGraveyards(final SpellAbility sa) {
+        return sa.getApi() == ApiType.ChangeZone && sa.usesTargeting() && "Graveyard".equals(sa.getParam("Origin"))
+                && "Exile".equals(sa.getParam("Destination")) && !sa.isPwAbility() && !sa.hasParam("AILogic")
+                && sa.getPayCosts().getCostParts().stream().allMatch(p -> p instanceof CostPartMana || p instanceof CostTap)
+                && (sa.getPayCosts().getTotalMana() == null || sa.getPayCosts().getTotalMana().getCMC() <= 3);
+    }
+
+    /**
+     * With mana that would be wasted: before the own turn begins, or at the end of the own turn. Something the opponent
+     * could still use, and for a card that grows by it anything that makes it grow, the own dead lands included. Null
+     * when there is no such card: the ability's own AI may know another reason.
+     */
+    private static AiAbilityDecision eatGraveyard(final Player ai, final SpellAbility sa) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final int mana = sa.getPayCosts().getTotalMana() == null ? 0 : sa.getPayCosts().getTotalMana().getCMC();
+        final boolean beforeOwnTurn = ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn());
+        if (!ai.getGame().getStack().isEmpty() || !(beforeOwnTurn || (ph.is(PhaseType.MAIN2, ai) && manaIsSpare(ai, sa, mana)))) {
+            return null;
+        }
+        String wanted = null;
+        boolean grows = false;
+        for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
+            if (sub.getApi() == ApiType.PutCounter && !sub.usesTargeting()) {
+                grows = true;
+                wanted = sub.getParam("ConditionPresent");
+            }
+        }
+        sa.resetTargets();
+        final CardCollection cards = new CardCollection(CardUtil.getValidCardsToTarget(sa));
+        if (grows && ("Permanent".equals(wanted) || "Creature".equals(wanted))) {
+            final boolean anyPermanent = "Permanent".equals(wanted);
+            cards.removeIf(c -> anyPermanent ? !c.isPermanent() : !c.isCreature());
+        }
+        final CardCollection theirs = CardLists.filter(cards, c -> c.getOwner().isOpponentOf(ai) && (!c.isLand()));
+        final CardCollection dead = new CardCollection();
+        if (grows) {
+            dead.addAll(CardLists.filter(cards, c -> c.isLand() || (c.isToken() && c.getOwner().equals(ai))));
+        }
+        while (sa.canAddMoreTarget() && !(theirs.isEmpty() && dead.isEmpty())) {
+            final CardCollection from = theirs.isEmpty() ? dead : theirs;
+            final Card best = ComputerUtilCard.getBestAI(from);
+            from.remove(best);
+            if (sa.canTarget(best)) {
+                sa.getTargets().add(best);
+            }
+        }
+        return sa.getTargets().isEmpty() ? null : yes();
     }
 
     /** Fling, Thud: the damage is the power of the creature given up, which is nothing until it has been given up. */

@@ -409,6 +409,13 @@ public class EffectAi extends SpellAbilityAi {
                 }
             }
         } else if (sa.hasParam("RememberObjects") && sa.hasParam("StaticAbilities")) { //generic
+            if (AiController.fixesCastVetoes(ai)) {
+                final AiAbilityDecision own = OwnEffect.judge(ai, sa); // Emry, Zul Ashur, Kaito, Bill the Pony
+                if (own != null && own.willingToPlay()) {
+                    return own;
+                }
+                sa.resetTargets();
+            }
             boolean cantAttack = false;
             boolean cantBlock = false;
             boolean cantActivate = false;

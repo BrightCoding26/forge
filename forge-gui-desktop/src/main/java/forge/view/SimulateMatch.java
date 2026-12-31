@@ -243,6 +243,7 @@ public class SimulateMatch {
         // simulation always runs the plain heuristic AI, whatever the preference says.
         flatMonteCarlo = null;
         flatMonteCarloMax = null;
+        int lookAheadSeat = 0; // only this player looks ahead, to measure what it is worth against the same AI without
         if (params.containsKey("mc")) {
             final List<String> mcValues = params.get("mc");
             final String mcValue = mcValues.isEmpty() ? "on" : mcValues.get(0);
@@ -253,8 +254,10 @@ public class SimulateMatch {
                 flatMonteCarloMax = Boolean.TRUE; // the strength a desktop match gets automatically
             } else if ("off".equalsIgnoreCase(mcValue) || "false".equalsIgnoreCase(mcValue)) {
                 flatMonteCarlo = Boolean.FALSE;
+            } else if (mcValue.matches("(?i)seat\\d")) {
+                lookAheadSeat = Integer.parseInt(mcValue.substring(4));
             } else {
-                System.out.println("Unknown value for -mc (use on, max or off): " + mcValue);
+                System.out.println("Unknown value for -mc (use on, max, off, seat1 or seat2): " + mcValue);
                 return;
             }
         }
@@ -381,6 +384,9 @@ public class SimulateMatch {
                     }
                     if (fixCastVetoes) {
                         ((LobbyPlayerAi) lobbyPlayer).setFixCastVetoes(true);
+                    }
+                    if (lookAheadSeat > 0) {
+                        ((LobbyPlayerAi) lobbyPlayer).setFlatMonteCarlo(i == lookAheadSeat);
                     }
                 }
                 rp.setPlayer(lobbyPlayer);

@@ -15,6 +15,7 @@ public class LobbyPlayerAi extends LobbyPlayer implements IGameEntitiesFactory {
     private boolean rotateProfileEachGame;
     private AIOption option;
     private boolean playUnsupportedCards;
+    private Boolean flatMonteCarlo;
     private boolean fixCastVetoes;
 
     public LobbyPlayerAi(String name, Set<AIOption> options) {
@@ -43,6 +44,11 @@ public class LobbyPlayerAi extends LobbyPlayer implements IGameEntitiesFactory {
         this.playUnsupportedCards = value;
     }
 
+    /** Let this AI alone look ahead (Flat Monte Carlo), whatever the match says; null leaves it to the match. */
+    public void setFlatMonteCarlo(Boolean value) {
+        this.flatMonteCarlo = value;
+    }
+
     /** Correct the AI checks that veto a cast wrongly. See AiController#setFixCastVetoes. */
     public void setFixCastVetoes(boolean value) {
         this.fixCastVetoes = value;
@@ -65,6 +71,9 @@ public class LobbyPlayerAi extends LobbyPlayer implements IGameEntitiesFactory {
         result.getAi().setUseSimulation(option);
         result.getAi().setPlayUnsupportedCards(playUnsupportedCards);
         result.getAi().setFixCastVetoes(fixCastVetoes);
+        if (flatMonteCarlo != null) {
+            result.getAi().setFlatMonteCarloOverride(flatMonteCarlo);
+        }
         return result;
     }
 

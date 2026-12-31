@@ -284,6 +284,11 @@ public class ComputerUtilCost {
                             // Better do something than just discard stuff
                             return true;
                         }
+                        // Boseiju: with enough lands on the battlefield, one more is worth less than what it does
+                        if (sa != null && source.isLand() && AiController.fixesCastVetoes(ai) && Trade.isChannel(sa)
+                                && ai.getLandsInPlay().size() >= 5) {
+                            continue;
+                        }
                         // a card that cannot be cast any time soon is worth more as its own ability (Waker of Waves, seven
                         // mana with three lands); cycling has its own decision
                         if (sa != null && !sa.isCycling() && source.isInZone(ZoneType.Hand) && !source.isLand()
