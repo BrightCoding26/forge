@@ -92,7 +92,28 @@ public final class TaughtCards {
         if (savesAnother(sa)) {
             return saveAnother(ai, sa);
         }
+        if (buysTopCard(sa)) {
+            return buyTopCard(ai, sa);
+        }
         return null;
+    }
+
+    /** Professional Face-Breaker: "Sacrifice a Treasure: exile the top card of your library. You may play it this turn." */
+    private static boolean buysTopCard(final SpellAbility sa) {
+        final CostSacrifice cost = sa.getApi() == ApiType.Dig ? sa.getPayCosts().getCostPartByType(CostSacrifice.class) : null;
+        return cost != null && "Treasure".equals(cost.getType()) && "Exile".equals(sa.getParam("DestinationZone"))
+                && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.Effect;
+    }
+
+    /** With enough other mana to cast what turns up, or a land still to play this turn. */
+    private static AiAbilityDecision buyTopCard(final Player ai, final SpellAbility sa) {
+        if (!ownMain(ai) || !ai.getGame().getStack().isEmpty() || ai.getCardsIn(ZoneType.Library).size() < 5) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final int left = ComputerUtilMana.getAvailableManaEstimate(ai) - 1;
+        final boolean landDrop = ai.getLandsPlayedThisTurn() == 0 && !ai.getCardsIn(ZoneType.Hand).anyMatch(Card::isLand);
+        final boolean handWaits = ai.getCardsIn(ZoneType.Hand).anyMatch(c -> !c.isLand() && c.getCMC() <= left + 1);
+        return !handWaits && (left >= 3 || (landDrop && left >= 1)) ? yes() : no(AiPlayDecision.AnotherTime);
     }
 
     private static AiAbilityDecision yes() {
@@ -108,10 +129,13 @@ public final class TaughtCards {
         return ph.is(PhaseType.MAIN1, ai) || ph.is(PhaseType.MAIN2, ai);
     }
 
-    /** Nothing else in the hand would have to wait because {@code sa} used up its mana. */
+    /**
+     * No permanent in the hand would have to wait because {@code sa} used up its mana. Instants and sorceries do not
+     * count: one still in the hand at this point is waiting for its moment, not for mana.
+     */
     private static boolean manaIsSpare(final Player ai, final SpellAbility sa, final int cost) {
         final int available = ComputerUtilMana.getAvailableManaEstimate(ai);
-        return !ai.getCardsIn(ZoneType.Hand).anyMatch(c -> c != sa.getHostCard() && !c.isLand()
+        return !ai.getCardsIn(ZoneType.Hand).anyMatch(c -> c != sa.getHostCard() && c.isPermanent() && !c.isLand()
                 && c.getCMC() <= available && c.getCMC() > available - cost);
     }
 
@@ -340,7 +364,7 @@ public final class TaughtCards {
         }
         final int available = ComputerUtilMana.getAvailableManaEstimate(ai);
         final boolean allCastable = ai.getCardsIn(ZoneType.Hand).allMatch(c -> c == sa.getHostCard()
-                || (!c.isLand() && c.getCMC() <= Math.max(2, available)));
+                || (c.isPermanent() && !c.isLand() && c.getCMC() <= available));
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         return ph.is(PhaseType.MAIN2, ai) && ai.getGame().getStack().isEmpty() && !allCastable
                 && manaIsSpare(ai, sa, sa.getHostCard().getCMC()) ? yes() : no(AiPlayDecision.AnotherTime);

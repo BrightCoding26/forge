@@ -167,6 +167,10 @@ public class  DamageAllAi extends SpellAbilityAi {
         } else if (sa.getSubAbility() != null && ai.getGame().getPhaseHandler().is(PhaseType.MAIN1) && computerList.isEmpty()
                 && opp.getCreaturesInPlay().size() > 1 && !ai.getCreaturesInPlay().isEmpty()) {
             minGain = 126; // prepare for attack
+        } else if (sa.isSpell() && computerList.isEmpty() && AiController.fixesCastVetoes(ai)) {
+            // End the Festivities: for one mana it had to kill two creatures. A spell that costs the AI nothing on the
+            // battlefield is a card for a card.
+            minGain = Math.min(minGain, 40 + 50 * source.getCMC());
         }
 
         return ComputerUtilCard.evaluateCreatureList(humanList) - ComputerUtilCard.evaluateCreatureList(computerList)

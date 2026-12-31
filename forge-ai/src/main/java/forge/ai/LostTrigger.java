@@ -66,7 +66,7 @@ final class LostTrigger {
             return restIsHarmless(ai, sa);
         }
         if (sa.getTargetRestrictions().getAllCandidates(sa).stream()
-                .allMatch(e -> e instanceof Card c && c.getController().isOpponentOf(ai))) {
+                .allMatch(e -> e instanceof Card c ? c.getController().isOpponentOf(ai) : e instanceof Player p && p.isOpponentOf(ai))) {
             return !helpsItsTarget(sa) && restIsHarmless(ai, sa);
         }
         return helpsItsTarget(sa) && restIsHarmless(ai, sa);

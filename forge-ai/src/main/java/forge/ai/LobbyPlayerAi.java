@@ -70,6 +70,12 @@ public class LobbyPlayerAi extends LobbyPlayer implements IGameEntitiesFactory {
 
     @Override
     public PlayerController createMindSlaveController(Player master, Player slave) {
+        if (fixCastVetoes && slave.isOpponentOf(master)) {
+            final PlayerControllerAi wasted = new ControlledTurn(slave.getGame(), slave, this, master);
+            wasted.getAi().setPlayUnsupportedCards(playUnsupportedCards);
+            wasted.getAi().setFixCastVetoes(true);
+            return wasted;
+        }
         return createControllerFor(slave);
     }
 

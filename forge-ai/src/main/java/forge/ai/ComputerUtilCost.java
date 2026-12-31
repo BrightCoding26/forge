@@ -520,6 +520,9 @@ public class ComputerUtilCost {
                     if (sourceAbility != null && forge.ai.ability.CountersRemoveAi.worthwhileOwnTarget(ai, sourceAbility) != null) {
                         continue;
                     }
+                    if (AiController.fixesCastVetoes(ai) && Trade.worthItself(ai, source, sourceAbility)) {
+                        continue;
+                    }
                     if (source.isCreature()) {
                         // e.g. Sakura-Tribe Elder
                         final Combat combat = ai.getGame().getCombat();

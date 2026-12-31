@@ -437,6 +437,13 @@ public class ComputerUtil {
                 }
             }
 
+            if (AiController.fixesCastVetoes(ai)) {
+                final Card fodder = Trade.fodder(ai, sa, typeList);
+                if (fodder != null) {
+                    return fodder;
+                }
+            }
+
             // Sac lands
             final CardCollection landsToSac = CardLists.getType(typeList, "Land");
             if (!landsToSac.isEmpty()) {
