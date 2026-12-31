@@ -1,5 +1,6 @@
 package forge.ai;
 
+import forge.game.ability.ApiType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,7 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
 
     public final AiAbilityDecision canPlayWithSubs(final Player aiPlayer, final SpellAbility sa) {
         if (AiController.fixesCastVetoes(aiPlayer)) {
+            markHarm(sa);
             final AiAbilityDecision taught = TaughtCards.canPlay(aiPlayer, sa);
             if (taught != null) {
                 if (!taught.willingToPlay()) {
@@ -203,6 +205,28 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
         return doTriggerNoCostWithSubs(aiPlayer, sa, mandatory).willingToPlay();
     }
 
+    /**
+     * The AI goes by a mark in the card script (IsCurse) to know that a spell harms what it is aimed at. Sixty cards that
+     * shrink a creature lack it (Terror Tide, Dark Deed, Grim Bauble, Echoing Decay), so the AI took them for a boost, found
+     * them a poor one, and never cast them. What they do to toughness says it as well.
+     */
+    private static void markHarm(final SpellAbility sa) {
+        if ((sa.getApi() != ApiType.Pump && sa.getApi() != ApiType.PumpAll) || sa.hasParam("IsCurse")) {
+            return;
+        }
+        final String toughness = sa.getParam("NumDef");
+        final String power = sa.getParam("NumAtt");
+        final boolean shrinks = toughness != null ? toughness.startsWith("-") && !toughness.equals("-0")
+                : power != null && power.startsWith("-") && !power.equals("-0");
+        if (!shrinks || (!sa.usesTargeting() && sa.getApi() != ApiType.PumpAll)) {
+            return;
+        }
+        final String whom = sa.usesTargeting() ? String.valueOf(sa.getParam("ValidTgts")) : sa.getParamOrDefault("ValidCards", "");
+        if (!whom.contains("YouCtrl") && !whom.contains("YouOwn") && !whom.contains("Self")) {
+            sa.putParam("IsCurse", "True");
+        }
+    }
+
     /** See AiController.DEBUG_CAST_AI. */
     private static void traceRefusal(String what, SpellAbility sa, AiAbilityDecision decision) {
         if (AiController.DEBUG_CAST_AI) {
@@ -212,6 +236,9 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
     }
 
     public final AiAbilityDecision doTriggerNoCostWithSubs(final Player aiPlayer, final SpellAbility sa, final boolean mandatory) {
+        if (AiController.fixesCastVetoes(aiPlayer)) {
+            markHarm(sa);
+        }
         AiAbilityDecision decision = doTriggerNoCost(aiPlayer, sa, mandatory);
 
         if (!decision.willingToPlay() && !"Always".equals(sa.getParam("AILogic"))) {
@@ -290,6 +317,9 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
      */
     public AiAbilityDecision chkDrawbackWithSubs(Player aiPlayer, AbilitySub ab) {
         final AbilitySub subAb = ab.getSubAbility();
+        if (AiController.fixesCastVetoes(aiPlayer)) {
+            markHarm(ab);
+        }
         AiAbilityDecision decision = SpellApiToAi.Converter.get(ab).chkDrawback(aiPlayer, ab);
         // Moment of Glory: "if this spell was cast from a graveyard, also put a counter on each other creature you
         // control". Cast from the hand, the second half does nothing, and refused the whole card for that. A part whose

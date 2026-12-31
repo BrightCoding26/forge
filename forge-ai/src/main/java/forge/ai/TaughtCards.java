@@ -1,5 +1,8 @@
 package forge.ai;
 
+import forge.game.cost.CostPayLife;
+import forge.game.cost.CostPart;
+import forge.game.cost.Cost;
 import forge.game.trigger.TriggerType;
 import forge.game.cost.CostTap;
 import forge.game.cost.CostPartMana;
@@ -47,8 +50,11 @@ public final class TaughtCards {
         if (sa.getHostCard() == null) {
             return null;
         }
+        if (ExtraCombat.gives(sa)) {
+            return ExtraCombat.judge(ai, sa);
+        }
         if (sa.isActivatedAbility()) {
-            return ability(ai, sa);
+            return finishes(ai, sa) ? yes() : ability(ai, sa);
         }
         if (!sa.isSpell()) {
             return null;
@@ -111,6 +117,48 @@ public final class TaughtCards {
             return cashIn(ai, sa);
         }
         return null;
+    }
+
+    /**
+     * Goblin Bombardment, Bolas's Citadel, Aetherflux Reservoir: an ability that is not worth its cost is worth it when it
+     * ends the game, once or used again and again.
+     */
+    private static boolean finishes(final Player ai, final SpellAbility sa) {
+        final boolean drains = sa.getApi() == ApiType.LoseLife;
+        if (!drains && sa.getApi() != ApiType.DealDamage) {
+            return false;
+        }
+        final String amount = sa.getParam(drains ? "LifeAmount" : "NumDmg");
+        if (amount == null || !amount.matches("[0-9]+")) {
+            return false;
+        }
+        final Player opp = ai.getWeakestOpponent();
+        if (opp == null || !opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()
+                || !(sa.usesTargeting() ? sa.canTarget(opp) : String.valueOf(sa.getParam("Defined")).contains("Opponent"))) {
+            return false;
+        }
+        int times = 1;
+        final Cost cost = sa.getPayCosts();
+        for (final CostPart part : cost.getCostParts()) {
+            if (part instanceof CostPayLife life && life.getAbilityAmount(sa) >= ai.getLife()) {
+                return false;
+            }
+        }
+        final CostSacrifice sacrifice = cost.getCostPartByType(CostSacrifice.class);
+        if (sacrifice != null && !sacrifice.payCostFromSource() && cost.getCostParts().stream().allMatch(p -> p instanceof CostSacrifice
+                || (p instanceof CostPartMana && cost.getTotalMana().getCMC() == 0)) && sacrifice.getAmount().equals("1")) {
+            times = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), sacrifice.getType().split(";"), ai, sa.getHostCard(), sa).size();
+        }
+        final int once = Integer.parseInt(amount);
+        final int each = drains ? once : ComputerUtilCombat.predictDamageTo(opp, once, sa.getHostCard(), false);
+        if (each * times < opp.getLife() || !ComputerUtilCost.canPayCost(sa, ai, false)) {
+            return false;
+        }
+        if (sa.usesTargeting()) {
+            sa.resetTargets();
+            sa.getTargets().add(opp);
+        }
+        return true;
     }
 
     /** Cryogen Relic: an artifact that draws a card when it leaves, and can be sacrificed for something small on top. */

@@ -49,6 +49,7 @@ import forge.util.MyRandom;
 import forge.util.TextUtil;
 import forge.util.collect.FCollection;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -804,6 +805,25 @@ public class ComputerUtilCombat {
             Combat combat) {
         return combatTriggerWillTrigger(attacker, defender, trigger, combat, null);
     }
+    /**
+     * The cheap half of the question, to be asked before combatTriggerWillTrigger, which counts cards on the battlefield:
+     * with a hundred tokens in play it was asked of every trigger for every pair of creatures, and the AI ran out of time.
+     */
+    private static boolean canMatter(final Trigger trigger, final ApiType... kinds) {
+        switch (trigger.getMode()) {
+        case Attacks:
+        case AttackerUnblocked:
+        case Blocks:
+        case AttackerBlocked:
+        case AttackerBlockedByCreature:
+        case DamageDone:
+            final SpellAbility sa = trigger.ensureAbility();
+            return sa != null && Arrays.asList(kinds).contains(sa.getApi());
+        default:
+            return false;
+        }
+    }
+
     public static boolean combatTriggerWillTrigger(final Card attacker, final Card defender, final Trigger trigger,
             Combat combat, final List<Card> plannedAttackers) {
         return combatTriggerWillTrigger(attacker, defender, trigger, combat, plannedAttackers, null, true);
@@ -1294,7 +1314,8 @@ public class ComputerUtilCombat {
         for (final Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
 
-            if (!combatTriggerWillTrigger(attacker, blocker, trigger, combat, plannedAttackers, plannedDefender,
+            if (!canMatter(trigger, ApiType.Pump, ApiType.PumpAll)
+                    || !combatTriggerWillTrigger(attacker, blocker, trigger, combat, plannedAttackers, plannedDefender,
                     includeUnblockedTriggers)) {
                 continue;
             }
@@ -1507,7 +1528,8 @@ public class ComputerUtilCombat {
         for (final Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
 
-            if (!combatTriggerWillTrigger(attacker, blocker, trigger, combat, plannedAttackers, plannedDefender,
+            if (!canMatter(trigger, ApiType.DealDamage, ApiType.EachDamage, ApiType.Pump, ApiType.PumpAll)
+                    || !combatTriggerWillTrigger(attacker, blocker, trigger, combat, plannedAttackers, plannedDefender,
                     includeUnblockedTriggers)) {
                 continue;
             }
@@ -1683,7 +1705,7 @@ public class ComputerUtilCombat {
         for (Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
 
-            if (!combatTriggerWillTrigger(attacker, blocker, trigger, null)) {
+            if (!canMatter(trigger, ApiType.Destroy) || !combatTriggerWillTrigger(attacker, blocker, trigger, null)) {
                 continue;
             }
             SpellAbility sa = trigger.ensureAbility();
@@ -1944,7 +1966,7 @@ public class ComputerUtilCombat {
         for (Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
 
-            if (!combatTriggerWillTrigger(attacker, blocker, trigger, null)) {
+            if (!canMatter(trigger, ApiType.Destroy) || !combatTriggerWillTrigger(attacker, blocker, trigger, null)) {
                 continue;
             }
             SpellAbility sa = trigger.ensureAbility();
