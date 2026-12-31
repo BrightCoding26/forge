@@ -1,5 +1,7 @@
 package forge.ai;
 
+import forge.game.spellability.Spell;
+import forge.game.card.CardUtil;
 import forge.ai.ability.Threatened;
 import forge.game.cost.CostDiscard;
 import forge.game.cost.CostExile;
@@ -74,7 +76,8 @@ public final class TaughtCards {
         case "Shatter the Sky":
             return shatterTheSky(ai);
         default:
-            return rummages(sa) ? rummage(ai, sa) : null;
+            return rummages(sa) ? rummage(ai, sa) : flings(sa) ? fling(ai, sa) : replays(sa) ? replay(ai, sa)
+                    : cantrips(sa) ? cantrip(ai, sa) : null;
         }
     }
 
@@ -96,6 +99,101 @@ public final class TaughtCards {
             return buyTopCard(ai, sa);
         }
         return null;
+    }
+
+    /** Fling, Thud: the damage is the power of the creature given up, which is nothing until it has been given up. */
+    private static boolean flings(final SpellAbility sa) {
+        return sa.getApi() == ApiType.DealDamage && Trade.countsSacrificedPower(sa, "NumDmg");
+    }
+
+    private static AiAbilityDecision fling(final Player ai, final SpellAbility sa) {
+        final Card ammo = Trade.flung(ai, sa);
+        if (ammo == null) {
+            return no(AiPlayDecision.CostNotAcceptable);
+        }
+        sa.resetTargets();
+        final int damage = ammo.getNetPower();
+        for (final Player opp : ai.getOpponents()) {
+            if (sa.canTarget(opp) && ComputerUtilCombat.predictDamageTo(opp, damage, sa.getHostCard(), false) >= opp.getLife()) {
+                sa.getTargets().add(opp);
+                return yes();
+            }
+        }
+        // it would have died anyway: take the best creature it kills along, or the opponent's life
+        final CardCollection victims = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.isCreature()
+                && c.getController().isOpponentOf(ai) && !c.hasKeyword(Keyword.INDESTRUCTIBLE)
+                && ComputerUtilCombat.predictDamageTo(c, damage, sa.getHostCard(), false) >= ComputerUtilCombat.getDamageToKill(c, false));
+        final Card victim = ComputerUtilCard.getBestCreatureAI(victims);
+        final Player face = ai.getWeakestOpponent();
+        if (victim != null) {
+            sa.getTargets().add(victim);
+        } else if (damage >= 3 && face != null && sa.canTarget(face)) {
+            sa.getTargets().add(face);
+        } else {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        return yes();
+    }
+
+    /** Mizzix's Mastery: exile an instant or sorcery from the own graveyard and cast it for nothing. */
+    private static boolean replays(final SpellAbility sa) {
+        return sa.getApi() == ApiType.ChangeZone && sa.usesTargeting() && "Graveyard".equals(sa.getParam("Origin"))
+                && "Exile".equals(sa.getParam("Destination")) && sa.hasParam("RememberChanged")
+                && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.Play
+                && sa.getSubAbility().hasParam("WithoutManaCost");
+    }
+
+    private static AiAbilityDecision replay(final Player ai, final SpellAbility sa) {
+        if (!ownMain(ai) || !ai.getGame().getStack().isEmpty()) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        final CardCollection options = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.getOwner().equals(ai)
+                && (c.isInstant() || c.isSorcery()) && c.getCMC() >= 2 && !c.getName().equals(sa.getHostCard().getName()));
+        CardLists.sortByCmcDesc(options);
+        final AiController brains = ((PlayerControllerAi) ai.getController()).getAi();
+        for (final Card c : options) {
+            for (final SpellAbility spell : ComputerUtilAbility.getSpellAbilities(new CardCollection(c), ai)) {
+                if (!(spell instanceof Spell) || spell.getApi() == ApiType.Counter || replays(spell)) {
+                    continue;
+                }
+                final Spell test = (Spell) spell.copy();
+                test.setActivatingPlayer(ai);
+                if (brains.canPlayFromEffectAI(test, false, true) == AiPlayDecision.WillPlay) {
+                    sa.getTargets().add(c);
+                    return yes();
+                }
+            }
+        }
+        return no(AiPlayDecision.TargetingFailed);
+    }
+
+    /** Charge Through, Captain's Defense: a small trick that draws a card, so it is never worth less than a card. */
+    private static boolean cantrips(final SpellAbility sa) {
+        return sa.getApi() == ApiType.Pump && sa.usesTargeting() && !sa.isCurse() && sa.getMinTargets() <= 1
+                && sa.getHostCard().getCMC() <= 2 && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.Draw
+                && sa.getSubAbility().getParamOrDefault("Defined", "You").equals("You");
+    }
+
+    /** On a fighting creature once blockers are known, else before the turn ends. Null: PumpAi may still want it now. */
+    private static AiAbilityDecision cantrip(final Player ai, final SpellAbility sa) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final Combat combat = ai.getGame().getCombat();
+        final boolean fight = combat != null && ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS);
+        if (!ai.getGame().getStack().isEmpty() || !(fight || ph.is(PhaseType.MAIN2, ai)) || ai.getCardsIn(ZoneType.Library).size() < 5
+                || !manaIsSpare(ai, sa, sa.getHostCard().getCMC())) {
+            return null;
+        }
+        sa.resetTargets();
+        final CardCollection own = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.isCreature() && c.getController().equals(ai)
+                && (!fight || combat.isAttacking(c) || combat.isBlocking(c)));
+        final CardCollection through = fight ? CardLists.filter(own, c -> combat.isAttacking(c) && combat.isUnblocked(c)) : own;
+        final Card best = ComputerUtilCard.getBestCreatureAI(through.isEmpty() ? own : through);
+        if (best == null) {
+            return null;
+        }
+        sa.getTargets().add(best);
+        return yes();
     }
 
     /** Professional Face-Breaker: "Sacrifice a Treasure: exile the top card of your library. You may play it this turn." */
@@ -366,7 +464,9 @@ public final class TaughtCards {
         final boolean allCastable = ai.getCardsIn(ZoneType.Hand).allMatch(c -> c == sa.getHostCard()
                 || (c.isPermanent() && !c.isLand() && c.getCMC() <= available));
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
-        return ph.is(PhaseType.MAIN2, ai) && ai.getGame().getStack().isEmpty() && !allCastable
+        final boolean moment = ph.is(PhaseType.MAIN2, ai) || (sa.getHostCard().isInstant() && ph.is(PhaseType.END_OF_TURN)
+                && ai.equals(ph.getNextTurn()));
+        return moment && ai.getGame().getStack().isEmpty() && !allCastable
                 && manaIsSpare(ai, sa, sa.getHostCard().getCMC()) ? yes() : no(AiPlayDecision.AnotherTime);
     }
 

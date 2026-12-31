@@ -1,5 +1,7 @@
 package forge.ai;
 
+import forge.ai.ability.Threatened;
+import forge.game.cost.CostSacrifice;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
@@ -42,10 +44,39 @@ final class Trade {
         if (sa == null || !sa.isSpell()) {
             return null; // an ability could ask for one after another
         }
+        if (countsSacrificedPower(sa, "NumDmg")) {
+            final Card ammo = flung(ai, sa);
+            return ammo != null && candidates.contains(ammo) ? ammo : null;
+        }
         final CardCollection small = CardLists.filter(candidates, c -> !c.isLand() && !c.isCommander() && c != sa.getHostCard()
                 && (value(c) <= SMALL || comesBack(c)));
         return small.stream().min(Comparator.comparingInt((Card c) -> comesBack(c) ? 0 : value(c))
                 .thenComparingInt(Card::getId)).orElse(null);
+    }
+
+    /** The amount in this parameter is the power of the creature sacrificed for the spell. */
+    static boolean countsSacrificedPower(final SpellAbility sa, final String param) {
+        return sa.hasParam(param) && "Sacrificed$CardPower".equals(sa.getSVar(sa.getParam(param)))
+                && sa.getPayCosts().getCostPartByType(CostSacrifice.class) != null;
+    }
+
+    /** The creature to throw: the smallest that finishes an opponent, else the strongest that is dying anyway. */
+    static Card flung(final Player ai, final SpellAbility sa) {
+        final CardCollection own = CardLists.filter(ai.getCreaturesInPlay(), c -> c.canBeSacrificedBy(sa, false) && c.getNetPower() > 0);
+        CardLists.sortByPowerDesc(own);
+        Card finisher = null;
+        for (final Card c : own) {
+            if (ai.getOpponents().stream().anyMatch(p -> sa.canTarget(p)
+                    && ComputerUtilCombat.predictDamageTo(p, c.getNetPower(), sa.getHostCard(), false) >= p.getLife())) {
+                finisher = c;
+            }
+        }
+        if (finisher != null) {
+            return finisher;
+        }
+        final CardCollection dying = sa.getHostCard().isInstant() ? Threatened.among(ai, null, own) : new CardCollection();
+        CardLists.sortByPowerDesc(dying);
+        return dying.isEmpty() ? null : dying.get(0);
     }
 
     private static boolean comesBack(final Card c) {

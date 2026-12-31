@@ -2887,6 +2887,9 @@ public class AiAttackController {
             return null; //not protection sa or attacker is already unblockable
         }
         final List<String> choices = ProtectEffect.getProtectionList(sa);
+        if (choices.contains("Creature") && AiController.fixesCastVetoes(ai)) {
+            return "Creature"; // Pippin: whatever could block is one
+        }
         String color = ComputerUtilCard.getMostProminentColor(getPossibleBlockers(oppList, attackers, nextTurn)), artifact = null;
         if (choices.contains("artifacts")) {
             artifact = "artifacts"; //flag to indicate that protection from artifacts is available

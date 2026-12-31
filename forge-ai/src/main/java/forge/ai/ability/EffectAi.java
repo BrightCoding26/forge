@@ -605,7 +605,8 @@ public class EffectAi extends SpellAbilityAi {
                 }
                 return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
             }
-            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+            final AiAbilityDecision own = AiController.fixesCastVetoes(ai) ? OwnEffect.judge(ai, sa) : null;
+            return own != null ? own : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
         if ("False".equals(sa.getParam("Stackable"))) {
@@ -1112,7 +1113,7 @@ public class EffectAi extends SpellAbilityAi {
      * creature attack that would otherwise stay home. {@code addTarget} is false for "CARDNAME can't be blocked this
      * turn" (Aetherling, Gearseeker Serpent): the effect is not targeted, the candidate is the host itself.
      */
-    private static AiAbilityDecision makeUnblockable(final Player ai, final SpellAbility sa, CardCollection options, final boolean addTarget) {
+    static AiAbilityDecision makeUnblockable(final Player ai, final SpellAbility sa, CardCollection options, final boolean addTarget) {
         final PhaseHandler phase = ai.getGame().getPhaseHandler();
         if (ai.getOpponents().isEmpty()) {
             return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);

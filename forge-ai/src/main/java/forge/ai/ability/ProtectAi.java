@@ -81,6 +81,17 @@ public class ProtectAi extends SpellAbilityAi {
         if (threat.isWhite() && choices.contains("white")) {
             return "white";
         }
+        if (sa.getActivatingPlayer() != null && AiController.fixesCastVetoes(sa.getActivatingPlayer())) {
+            // Giver of Runes and Pippin: "colorless" and the card types are choices as well
+            if (threat.isColorless() && choices.contains("colorless")) {
+                return "colorless";
+            }
+            for (final String type : new String[] {"Creature", "Instant", "Sorcery", "Planeswalker", "Enchantment", "Land"}) {
+                if (choices.contains(type) && threat.getType().hasStringType(type)) {
+                    return type;
+                }
+            }
+        }
         return null;
     }
 

@@ -10,7 +10,7 @@ import forge.game.keyword.Keyword;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -30,7 +30,7 @@ final class ControlledTurn extends PlayerControllerAi {
 
     @Override
     public List<SpellAbility> chooseSpellAbilityToPlay() {
-        return Collections.emptyList();
+        return null; // "I pass": an empty list would be asked about again and again
     }
 
     @Override
@@ -46,7 +46,7 @@ final class ControlledTurn extends PlayerControllerAi {
 
     /** Pairs of a creature of the victim and the creature of the controller that eats it. */
     static List<Card[]> badAttacks(final Player victim, final Player master) {
-        final List<Card[]> out = new java.util.ArrayList<>();
+        final List<Card[]> out = new ArrayList<>();
         final CardCollection attackers = new CardCollection(victim.getCreaturesInPlay());
         ComputerUtilCard.sortByEvaluateCreature(attackers);
         final CardCollection blockers = CardLists.filter(master.getCreaturesInPlay(), c -> c.isUntapped() && CombatUtil.canBlock(c));
