@@ -1,5 +1,7 @@
 package forge.ai;
 
+import forge.game.card.CardCollectionView;
+import forge.game.cost.CostRemoveAnyCounter;
 import forge.game.cost.CostPayLife;
 import forge.game.cost.CostPart;
 import forge.game.cost.Cost;
@@ -116,6 +118,9 @@ public final class TaughtCards {
         if (cashesIn(sa)) {
             return cashIn(ai, sa);
         }
+        if (hardens(sa)) {
+            return harden(ai, sa);
+        }
         return null;
     }
 
@@ -159,6 +164,43 @@ public final class TaughtCards {
             sa.getTargets().add(opp);
         }
         return true;
+    }
+
+    /** Mondrak, Drivnod and the other Dominuses: "sacrifice two creatures: put an indestructible counter on this". */
+    private static boolean hardens(final SpellAbility sa) {
+        return sa.getApi() == ApiType.PutCounter && !sa.usesTargeting() && "Indestructible".equals(sa.getParam("CounterType"))
+                && !sa.isPwAbility() && "Self".equals(sa.getParamOrDefault("Defined", "Self"));
+    }
+
+    /** Once, for things of little worth, or for anything at all when the creature is about to be destroyed. */
+    private static AiAbilityDecision harden(final Player ai, final SpellAbility sa) {
+        final Card source = sa.getHostCard();
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        if (source.hasKeyword(Keyword.INDESTRUCTIBLE) || ai.getLife() < 8) {
+            return no(AiPlayDecision.CantPlayAi);
+        }
+        final boolean saves = !Threatened.among(ai, null, new CardCollection(source)).isEmpty();
+        if (!saves && !(ph.is(PhaseType.MAIN2, ai) && ai.getGame().getStack().isEmpty())) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        for (final CostPart part : sa.getPayCosts().getCostParts()) {
+            final int amount = part instanceof CostPartMana ? 0 : part.getAbilityAmount(sa);
+            if (part instanceof CostSacrifice sacrifice) {
+                final int most = saves ? 160 : 100;
+                if (CardLists.count(CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), sacrifice.getType().split(";"), ai, source, sa),
+                        c -> !c.isLand() && Trade.value(c) <= most) < amount) {
+                    return no(AiPlayDecision.CostNotAcceptable);
+                }
+            } else if (part instanceof CostDiscard) {
+                final CardCollectionView hand = ai.getCardsIn(ZoneType.Hand);
+                if (hand.size() < amount || (!saves && CardLists.count(hand, CardPredicates.LANDS) < amount)) {
+                    return no(AiPlayDecision.CostNotAcceptable);
+                }
+            } else if (part instanceof CostRemoveAnyCounter && !saves) {
+                return no(AiPlayDecision.CostNotAcceptable);
+            }
+        }
+        return ComputerUtilCost.canPayCost(sa, ai, false) ? yes() : no(AiPlayDecision.CantAfford);
     }
 
     /** Cryogen Relic: an artifact that draws a card when it leaves, and can be sacrificed for something small on top. */

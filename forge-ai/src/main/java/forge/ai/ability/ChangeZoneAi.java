@@ -379,7 +379,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
             pDefined = AbilityUtils.getDefinedPlayers(source, sa.getParam("Defined"), sa);
         }
 
-        String type = sa.getParam("ChangeType");
+        String type = changeType(ai, sa);
         if (type != null && type.contains("X")) {
             ComputerUtilCost.setMaxXValue(sa, ai, sa.isTrigger());
         }
@@ -532,6 +532,15 @@ public class ChangeZoneAi extends SpellAbilityAi {
      *            a boolean.
      * @return a boolean.
      */
+    /**
+     * "EACH Aura & Equipment" asks for one card of each kind. The AI looked for a card that is all of that, found none, and
+     * never used Axgard Armory, Conflux, Krosan Verge or any other of these searches.
+     */
+    private static String changeType(final Player ai, final SpellAbility sa) {
+        final String type = sa.getParam("ChangeType");
+        return type != null && type.startsWith("EACH ") && AiController.fixesCastVetoes(ai) ? type.substring(5).replace(" & ", ",") : type;
+    }
+
     private static AiAbilityDecision hiddenTriggerAI(final Player ai, final SpellAbility sa, final boolean mandatory) {
         List<ZoneType> origin = new ArrayList<>();
         if (sa.hasParam("Origin")) {
@@ -539,7 +548,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
         }
 
         // this works for hidden because the mana is paid first.
-        final String type = sa.getParam("ChangeType");
+        final String type = changeType(ai, sa);
         final boolean uginLabyrinthImprint = "UginLabyrinthImprint".equals(sa.getParam("AILogic"));
         if (!mandatory && type != null && type.contains("X")) {
             ComputerUtilCost.setMaxXValue(sa, ai, sa.isTrigger());

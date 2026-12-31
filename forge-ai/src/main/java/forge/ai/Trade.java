@@ -1,5 +1,9 @@
 package forge.ai;
 
+import forge.game.phase.PhaseType;
+import forge.game.phase.PhaseHandler;
+import forge.game.ability.AbilityUtils;
+import forge.ai.ability.TokenAi;
 import forge.game.cost.CostDiscard;
 import forge.ai.ability.Threatened;
 import forge.game.cost.CostSacrifice;
@@ -42,8 +46,11 @@ final class Trade {
 
     /** The cheapest of {@code candidates} to sacrifice for a spell, or null when all are worth keeping. No lands. */
     static Card fodder(final Player ai, final SpellAbility sa, final CardCollection candidates) {
-        if (sa == null || !sa.isSpell()) {
-            return null; // an ability could ask for one after another
+        if (sa == null) {
+            return null;
+        }
+        if (!sa.isSpell()) {
+            return spareToken(ai, sa, candidates);
         }
         if (countsSacrificedPower(sa, "NumDmg")) {
             final Card ammo = flung(ai, sa);
@@ -53,6 +60,60 @@ final class Trade {
                 && (value(c) <= SMALL || comesBack(c)));
         return small.stream().min(Comparator.comparingInt((Card c) -> comesBack(c) ? 0 : value(c))
                 .thenComparingInt(Card::getId)).orElse(null);
+    }
+
+    /**
+     * Peregrin Took, Sai, Witch's Oven, Fountainport: an ability that asks for a sacrifice could be used again and again, so
+     * it gets one token a turn that is worth less than what it buys: a Food, a Clue, a Treasure when there is other mana
+     * enough, or after the attack a 1/1 for a card or better.
+     */
+    private static Card spareToken(final Player ai, final SpellAbility sa, final CardCollection candidates) {
+        if (!sa.isActivatedAbility() || sa.isManaAbility() || sa.getActivationsThisTurn() > 0) {
+            return null;
+        }
+        final CardCollection tokens = CardLists.filter(candidates, c -> c.isToken() && !c.isLand() && c != sa.getHostCard()
+                && !sa.getTargets().contains(c));
+        final int mana = CardLists.count(ai.getCardsIn(ZoneType.Battlefield), c -> !c.isToken() && !c.getManaAbilities().isEmpty());
+        final Card trinket = tokens.stream().filter(c -> c.isArtifact() && !c.isCreature() && !c.isEquipment() && c.getCMC() == 0
+                && (mana >= 4 || !c.getName().equals("Treasure")))
+                .min(Comparator.comparingInt((Card c) -> c.getName().equals("Treasure") ? 1 : 0).thenComparingInt(Card::getId)).orElse(null);
+        if (trinket != null) {
+            return trinket;
+        }
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        if (!buysACard(sa) || !(ph.is(PhaseType.MAIN2, ai) || (ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn())))) {
+            return null;
+        }
+        return tokens.stream().filter(c -> c.isCreature() && c.getNetPower() <= 1 && c.getNetToughness() <= 1 && !c.isEquipped()
+                && !c.isEnchanted()).min(Comparator.comparingInt((Card c) -> value(c)).thenComparingInt(Card::getId)).orElse(null);
+    }
+
+    /** What the ability does is worth a 1/1. */
+    private static boolean buysACard(final SpellAbility sa) {
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            switch (part.getApi() == null ? ApiType.Cleanup : part.getApi()) {
+            case Draw: case Dig: case Destroy: case ChangeZone: case GainControl: case MakeCard: case Sacrifice:
+                return true;
+            case DealDamage:
+                return part.getTargets().stream().anyMatch(Card.class::isInstance);
+            case Token:
+                return true;
+            default:
+                break;
+            }
+        }
+        return false;
+    }
+
+    /** Twitching Doll: the tokens it leaves behind are worth more than it is. */
+    private static boolean leavesMore(final Player ai, final Card source, final SpellAbility sa) {
+        if (sa == null || !sa.isActivatedAbility() || sa.getApi() != ApiType.Token || !sa.hasParam("TokenScript") || source.isCommander()) {
+            return false;
+        }
+        final int amount = AbilityUtils.calculateAmount(source, sa.getParamOrDefault("TokenAmount", "1"), sa);
+        final Card token = amount < 2 ? null : TokenAi.spawnToken(ai, sa);
+        return token != null && token.isCreature() && token.getNetToughness() > 0
+                && amount * (ComputerUtilCard.evaluateCreature(token) - 20) > value(source) + 60;
     }
 
     /**
@@ -117,6 +178,9 @@ final class Trade {
 
     /** "Sacrifice this creature: destroy target artifact", "counter target spell": what it hits is worth more than it is. */
     static boolean worthItself(final Player ai, final Card source, final SpellAbility sa) {
+        if (leavesMore(ai, source, sa)) {
+            return true;
+        }
         if (sa == null || !sa.isActivatedAbility() || !sa.usesTargeting() || source.isCommander()) {
             return false;
         }
