@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.game.ability.ApiType;
 import forge.ai.*;
 import forge.game.cost.Cost;
 import forge.game.cost.CostPayLife;
@@ -47,8 +48,15 @@ public class SurveilAi extends SpellAbilityAi {
                 && !isSorcerySpeed(sa, ai)) {
             return ph.isPlayerNextTurn(ai) && ph.is(PhaseType.END_OF_TURN);
         }
-        if (sa.getHostCard() != null && !sa.getHostCard().isPermanent() && !isSorcerySpeed(sa, ai))
+        if (sa.getHostCard() != null && !sa.getHostCard().isPermanent() && !isSorcerySpeed(sa, ai)) {
+            // Cerebral Download: "surveil X, then draw three cards". It waited for the end of the opponent's turn, and by
+            // then the AI had always spent the mana on its own. The cards are worth having without the perfect moment.
+            if (sa.isSpell() && ph.is(PhaseType.MAIN2, ai) && sa.getSubAbility() != null
+                    && sa.getSubAbility().getApi() == ApiType.Draw && AiController.fixesCastVetoes(ai)) {
+                return true;
+            }
             return ph.isPlayerNextTurn(ai) && ph.is(PhaseType.END_OF_TURN);
+        }
         // in the player's turn Surveil should only be done in Main1 or in Upkeep if able
         if (ph.isPlayerTurn(ai)) {
             if (isSorcerySpeed(sa, ai)) {

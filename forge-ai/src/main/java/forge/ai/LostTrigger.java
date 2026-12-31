@@ -1,5 +1,7 @@
 package forge.ai;
 
+import forge.ai.simulation.LegalityGuard;
+import forge.game.keyword.Keyword;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.phase.PhaseType;
@@ -29,11 +31,31 @@ final class LostTrigger {
     /** Whether to cast {@code card} although {@code refused}, its entering ability, would come to nothing. */
     static boolean worthCasting(final Player ai, final SpellAbility cast, final Card card, final SpellAbility refused,
             final Trigger trigger) {
-        return harmless(ai, refused) && (goodWithoutIt(card, trigger) || manaToSpare(ai, cast, card));
+        return harmless(ai, refused) && (goodWithoutIt(card, trigger)
+                || (!LegalityGuard.isHostile(refused) && manaToSpare(ai, cast, card)));
+    }
+
+    /** The same for a card whose entering ability has nothing to aim at, which is asked before the trigger is. */
+    static boolean worthCastingWithoutTarget(final Player ai, final SpellAbility cast, final Card card) {
+        for (final Trigger t : card.getTriggers()) {
+            final SpellAbility sa = "Battlefield".equals(t.getParam("Destination")) ? t.ensureAbility() : null;
+            if (sa == null || !sa.usesTargeting() || sa.getMinTargets() == 0) {
+                continue;
+            }
+            sa.setActivatingPlayer(ai);
+            if (sa.getTargetRestrictions().hasCandidates(sa)) {
+                continue; // LegalityGuard found only the AI's own permanents to hurt, or this one is fine
+            }
+            return goodWithoutIt(card, t) || (!LegalityGuard.isHostile(sa) && manaToSpare(ai, cast, card));
+        }
+        return false;
     }
 
     /** The ability does nothing, or nothing bad, when it is made to happen now. */
     private static boolean harmless(final Player ai, final SpellAbility sa) {
+        if (sa.isKeyword(Keyword.EXPLOIT)) {
+            return true; // "you may sacrifice a creature"
+        }
         if (!sa.usesTargeting()) {
             return false;
         }
@@ -56,7 +78,8 @@ final class LostTrigger {
             return true;
         }
         sa.resetTargets();
-        return SpellApiToAi.Converter.get(rest).chkDrawbackWithSubs(ai, rest).willingToPlay();
+        return SpellApiToAi.Converter.get(rest).chkDrawbackWithSubs(ai, rest).willingToPlay()
+                || (rest.usesTargeting() && rest.getMinTargets() == 0 && restIsHarmless(ai, rest));
     }
 
     private static boolean helpsItsTarget(final SpellAbility sa) {
@@ -66,7 +89,8 @@ final class LostTrigger {
         if (sa.getApi() == ApiType.Pump) {
             return !sa.getParamOrDefault("NumAtt", "").startsWith("-") && !sa.getParamOrDefault("NumDef", "").startsWith("-");
         }
-        return sa.getApi() == ApiType.PutCounter && "P1P1".equals(sa.getParam("CounterType"));
+        return (sa.getApi() == ApiType.PutCounter || sa.getApi() == ApiType.MultiplyCounter)
+                && "P1P1".equals(sa.getParam("CounterType"));
     }
 
     /** A creature with a body worth its mana, or a permanent that does something besides entering. */
@@ -84,8 +108,9 @@ final class LostTrigger {
                 || (trigger != null && !trigger.getParamOrDefault("ValidCard", "").equals("Card.Self"));
     }
 
+    /** A creature is still a creature. An enchantment that only exiles something is nothing at all without a target. */
     private static boolean manaToSpare(final Player ai, final SpellAbility cast, final Card card) {
-        return ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai)
+        return card.isCreature() && ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai)
                 && ComputerUtilMana.getAvailableManaEstimate(ai) >= card.getCMC() + SPARE_MANA;
     }
 }

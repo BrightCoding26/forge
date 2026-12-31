@@ -19,12 +19,12 @@ import forge.game.spellability.SpellAbility;
  * what the top of the stack will destroy or kill, and once blockers are declared, which
  * combatants will die in this combat -- reused for cards that had no AI of their own.
  */
-final class Threatened {
+public final class Threatened {
     private Threatened() {
     }
 
     /** The AI's cards among {@code candidates} that the stack or the current combat will destroy, best first among creatures. */
-    static CardCollection among(final Player ai, final SpellAbility sa, final Iterable<Card> candidates) {
+    public static CardCollection among(final Player ai, final SpellAbility sa, final Iterable<Card> candidates) {
         final CardCollection out = new CardCollection();
         final List<GameObject> onStack = ai.getGame().getStack().isEmpty() ? List.of()
                 : ComputerUtil.predictThreatenedObjects(ai, sa, true);

@@ -1,5 +1,10 @@
 package forge.ai;
 
+import forge.ai.ability.Threatened;
+import forge.game.cost.CostDiscard;
+import forge.game.cost.CostExile;
+import forge.game.cost.CostSacrifice;
+import forge.game.ability.ApiType;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
@@ -34,7 +39,13 @@ public final class TaughtCards {
 
     /** The decision for a taught card, or null for every other: its ability's own AI decides. */
     static AiAbilityDecision canPlay(final Player ai, final SpellAbility sa) {
-        if (!sa.isSpell() || sa.getHostCard() == null) {
+        if (sa.getHostCard() == null) {
+            return null;
+        }
+        if (sa.isActivatedAbility()) {
+            return ability(ai, sa);
+        }
+        if (!sa.isSpell()) {
             return null;
         }
         switch (sa.getHostCard().getName()) {
@@ -58,9 +69,30 @@ public final class TaughtCards {
             return lastMarchOfTheEnts(ai, sa);
         case "Seize the Storm":
             return seizeTheStorm(ai);
+        case "Wrath of the Skies":
+            return wrathOfTheSkies(ai, sa);
+        case "Shatter the Sky":
+            return shatterTheSky(ai);
         default:
-            return null;
+            return rummages(sa) ? rummage(ai, sa) : null;
         }
+    }
+
+    /** Abilities of permanents, recognised by what they do rather than by name where many cards share them. */
+    private static AiAbilityDecision ability(final Player ai, final SpellAbility sa) {
+        if (flipsItself(sa)) {
+            return flip(ai, sa);
+        }
+        if ("Harnessed".equals(sa.getParam("Attributes"))) {
+            return harness(ai, sa);
+        }
+        if (sa.getHostCard().getName().equals("The Aetherspark") && sa.getApi() == ApiType.Attach) {
+            return aetherspark(ai, sa);
+        }
+        if (savesAnother(sa)) {
+            return saveAnother(ai, sa);
+        }
+        return null;
     }
 
     private static AiAbilityDecision yes() {
@@ -74,6 +106,95 @@ public final class TaughtCards {
     private static boolean ownMain(final Player ai) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         return ph.is(PhaseType.MAIN1, ai) || ph.is(PhaseType.MAIN2, ai);
+    }
+
+    /** Nothing else in the hand would have to wait because {@code sa} used up its mana. */
+    private static boolean manaIsSpare(final Player ai, final SpellAbility sa, final int cost) {
+        final int available = ComputerUtilMana.getAvailableManaEstimate(ai);
+        return !ai.getCardsIn(ZoneType.Hand).anyMatch(c -> c != sa.getHostCard() && !c.isLand()
+                && c.getCMC() <= available && c.getCMC() > available - cost);
+    }
+
+    // -- abilities ---------------------------------------------------------------------------
+
+    /**
+     * "Exile this, then return it to the battlefield transformed": the Dominants of Final Fantasy, the Praetors of
+     * March of the Machine, Huatli, Nicol Bolas the Ravager. The AI knew "exile this" only as a way to save a
+     * creature from removal, so with an empty stack it always refused, and none of them ever turned over.
+     */
+    private static boolean flipsItself(final SpellAbility sa) {
+        final SpellAbility back = sa.getSubAbility();
+        return sa.getApi() == ApiType.ChangeZone && !sa.usesTargeting() && "Battlefield".equals(sa.getParam("Origin"))
+                && "Exile".equals(sa.getParam("Destination")) && back != null && back.getApi() == ApiType.ChangeZone
+                && "True".equals(back.getParam("Transformed")) && "Remembered".equals(back.getParam("Defined"));
+    }
+
+    private static AiAbilityDecision flip(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        if (host.isToken() || host.isCloned() || !host.isTransformable()) {
+            return no(AiPlayDecision.CantPlayAi); // it would not come back, or not as anything better
+        }
+        if (sa.getPayCosts().hasSpecificCostType(CostSacrifice.class)) {
+            return null; // Elesh Norn: three creatures are a price of their own
+        }
+        if (ai.getCardsIn(ZoneType.Library).size() < 12) {
+            return no(AiPlayDecision.CantPlayAi); // several of them draw or mill many cards
+        }
+        // one that taps for it cannot attack first; the others have their attack, then turn over
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final boolean now = ph.is(PhaseType.MAIN2, ai) || (ph.is(PhaseType.MAIN1, ai)
+                && (sa.getPayCosts().hasTapCost() || !host.isCreature() || host.isTapped() || host.isSick()));
+        return now ? yes() : no(AiPlayDecision.AnotherTime);
+    }
+
+    /** "Harness this": the ability of an Infinity Stone that returns something every turn after that. */
+    private static AiAbilityDecision harness(final Player ai, final SpellAbility sa) {
+        if (sa.getHostCard().isHarnessed() || !ownMain(ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        if (sa.getPayCosts().hasSpecificCostType(CostExile.class)) {
+            // The Soul Stone, exile a creature: a small one, or one that something better in the graveyard makes good
+            final Card given = ComputerUtilCard.getWorstCreatureAI(ai.getCreaturesInPlay());
+            final Card back = ComputerUtilCard.getBestCreatureAI(
+                    CardLists.filter(ai.getCardsIn(ZoneType.Graveyard), CardPredicates.CREATURES));
+            if (given == null || given.isCommander() || (!given.isToken() && ComputerUtilCard.evaluateCreature(given) > 170
+                    && (back == null || ComputerUtilCard.evaluateCreature(back) < ComputerUtilCard.evaluateCreature(given)))) {
+                return no(AiPlayDecision.CostNotAcceptable);
+            }
+        }
+        return manaIsSpare(ai, sa, sa.getPayCosts().getTotalMana().getCMC()) ? yes() : no(AiPlayDecision.WaitForMain2);
+    }
+
+    /** "+1: Attach The Aetherspark to up to one target creature you control. Put a +1/+1 counter on that creature." */
+    private static AiAbilityDecision aetherspark(final Player ai, final SpellAbility sa) {
+        sa.resetTargets();
+        final CardCollection mine = CardLists.getTargetableCards(ai.getCreaturesInPlay(), sa);
+        final CardCollection attackers = CardLists.filter(mine, c -> !c.isSick() && !c.isTapped()
+                && !c.hasKeyword(Keyword.DEFENDER));
+        final Card best = ComputerUtilCard.getBestCreatureAI(attackers.isEmpty() ? mine : attackers);
+        if (best != null) {
+            sa.getTargets().add(best);
+        }
+        return yes();
+    }
+
+    /** Selfless Savior: "Sacrifice this creature: another target creature you control gains indestructible." */
+    private static boolean savesAnother(final SpellAbility sa) {
+        return sa.getApi() == ApiType.Pump && sa.usesTargeting() && "Indestructible".equals(sa.getParam("KW"))
+                && sa.getParamOrDefault("ValidTgts", "").contains("YouCtrl") && ComputerUtilCost.isSacrificeSelfCost(sa.getPayCosts());
+    }
+
+    private static AiAbilityDecision saveAnother(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        sa.resetTargets();
+        final CardCollection lost = Threatened.among(ai, sa, CardLists.getTargetableCards(ai.getCreaturesInPlay(), sa));
+        for (final Card c : lost) {
+            if (c != host && (c.isCommander() || ComputerUtilCard.evaluateCreature(c) > ComputerUtilCard.evaluateCreature(host) + 30)) {
+                sa.getTargets().add(c);
+                return yes();
+            }
+        }
+        return no(AiPlayDecision.AnotherTime);
     }
 
     // -- sweeps of -X/-X ---------------------------------------------------------------------
@@ -140,6 +261,89 @@ public final class TaughtCards {
         }
         sa.setXManaCostPaid(best);
         return yes();
+    }
+
+    /**
+     * "{X}{W}{W}. You get X energy, then may pay any amount. Destroy each artifact, creature and enchantment with mana
+     * value that or less." While it is only thought about no number is chosen yet, so it seemed to destroy nothing.
+     */
+    private static AiAbilityDecision wrathOfTheSkies(final Player ai, final SpellAbility sa) {
+        if (!ownMain(ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final int most = Math.max(0, ComputerUtilCost.setMaxXValue(sa, ai, false));
+        final int stored = ai.getCounters(CounterEnumType.ENERGY);
+        final int best = bestWrath(ai, most + stored);
+        if (best < 0 || wrathGain(ai, best) <= WORTH_A_SWEEP) {
+            return no(AiPlayDecision.CantPlayAi);
+        }
+        sa.setXManaCostPaid(Math.max(0, best - stored));
+        return yes();
+    }
+
+    /** How much energy to pay for Wrath of the Skies with {@code most} at hand, or -1 when no amount is good. */
+    static int bestWrath(final Player ai, final int most) {
+        int best = -1;
+        int bestGain = 0;
+        for (int x = 0; x <= most; x++) {
+            final int gain = wrathGain(ai, x);
+            if (gain > bestGain) {
+                best = x;
+                bestGain = gain;
+            }
+        }
+        return best;
+    }
+
+    private static int wrathGain(final Player ai, final int x) {
+        int gain = 0;
+        for (final Card c : ai.getGame().getCardsIn(ZoneType.Battlefield)) {
+            if (c.getCMC() <= x && (c.isCreature() || c.isArtifact() || c.isEnchantment()) && c.canBeDestroyed()) {
+                final int value = c.isCreature() ? ComputerUtilCard.evaluateCreature(c) : c.isToken() ? 40 : 60 + 30 * c.getCMC();
+                gain += c.getController().isOpponentOf(ai) ? value : c.getController().equals(ai) ? -value : 0;
+            }
+        }
+        return gain;
+    }
+
+    /** "Each player who controls a creature with power 4 or greater draws a card. Then destroy all creatures." */
+    private static AiAbilityDecision shatterTheSky(final Player ai) {
+        int gain = 0;
+        for (final Card c : ai.getGame().getCardsIn(ZoneType.Battlefield)) {
+            if (c.isCreature() && c.canBeDestroyed()) {
+                gain += (c.getController().equals(ai) ? -1 : 1) * ComputerUtilCard.evaluateCreature(c);
+            }
+        }
+        final boolean danger = ComputerUtil.aiLifeInDanger(ai, true, 0);
+        return ownMain(ai) && gain > (danger ? 0 : WORTH_A_SWEEP) ? yes() : no(AiPlayDecision.CantPlayAi);
+    }
+
+    // -- drawing -----------------------------------------------------------------------------
+
+    /**
+     * "As an additional cost, discard a card. Draw two cards" (Thrill of Possibility, Demand Answers). The AI paid only
+     * with a card it had already judged useless, so the card stayed in the hand beside the ones it could not cast.
+     */
+    private static boolean rummages(final SpellAbility sa) {
+        final CostDiscard discard = sa.getApi() == ApiType.Draw && sa.getPayCosts() != null
+                ? sa.getPayCosts().getCostPartByType(CostDiscard.class) : null;
+        return discard != null && "1".equals(discard.getAmount()) && "Card".equals(discard.getType())
+                && !sa.usesTargeting() && "You".equals(sa.getParamOrDefault("Defined", "You"))
+                && ("2".equals(sa.getParam("NumCards")) || "3".equals(sa.getParam("NumCards")));
+    }
+
+    /** Whenever the mana would go unused: the card given up is one that cannot be cast this turn. */
+    private static AiAbilityDecision rummage(final Player ai, final SpellAbility sa) {
+        final int others = ai.getCardsIn(ZoneType.Hand).size() - (sa.getHostCard().isInZone(ZoneType.Hand) ? 1 : 0);
+        if (others < 1 || ai.getCardsIn(ZoneType.Library).size() < 10) {
+            return no(AiPlayDecision.CostNotAcceptable);
+        }
+        final int available = ComputerUtilMana.getAvailableManaEstimate(ai);
+        final boolean allCastable = ai.getCardsIn(ZoneType.Hand).allMatch(c -> c == sa.getHostCard()
+                || (!c.isLand() && c.getCMC() <= Math.max(2, available)));
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        return ph.is(PhaseType.MAIN2, ai) && ai.getGame().getStack().isEmpty() && !allCastable
+                && manaIsSpare(ai, sa, sa.getHostCard().getCMC()) ? yes() : no(AiPlayDecision.AnotherTime);
     }
 
     // -- the graveyard -----------------------------------------------------------------------

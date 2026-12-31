@@ -268,7 +268,7 @@ public final class LegalityGuard {
     }
 
     /** A removal effect on the battlefield: it helps the AI only when it hits something an opponent controls. */
-    private static boolean isHostile(final SpellAbility ability) {
+    public static boolean isHostile(final SpellAbility ability) {
         final ApiType api = ability.getApi();
         if (api == ApiType.Destroy || api == ApiType.DealDamage || api == ApiType.Sacrifice || api == ApiType.Tap
                 || api == ApiType.Fight || api == ApiType.Counter) {

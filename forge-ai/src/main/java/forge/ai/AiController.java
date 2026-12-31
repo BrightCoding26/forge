@@ -1411,7 +1411,8 @@ public class AiController {
                     return AiPlayDecision.BadEtbEffects;
                 }
             }
-            if (!sa.isLandAbility() && sa.isSpell() && LegalityGuard.etbWithoutTarget(player, card)) {
+            if (!sa.isLandAbility() && sa.isSpell() && LegalityGuard.etbWithoutTarget(player, card)
+                    && !(fixesCastVetoes() && LostTrigger.worthCastingWithoutTarget(player, sa, card))) {
                 return AiPlayDecision.BadEtbEffects; // Journey to Nowhere, Oblivion Ring, Necromancy ... with nothing to aim at
             }
             if (!sa.isLandAbility() && !checkETBEffects(card, sa, null)) {
@@ -3942,6 +3943,9 @@ public class AiController {
         final Card source = sa.getHostCard();
         if (watchesForManaValue(source) && fixesCastVetoes()) {
             return Math.max(min, Math.min(2, max));
+        }
+        if (source.getName().equals("Wrath of the Skies") && fixesCastVetoes()) {
+            return Math.max(min, Math.min(max, TaughtCards.bestWrath(player, max)));
         }
         final String logic = sa.getParamOrDefault("AILogic", "Max");
         if ("GainLife".equals(logic)) {

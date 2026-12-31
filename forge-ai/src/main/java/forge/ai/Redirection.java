@@ -23,8 +23,8 @@ import java.util.function.Predicate;
  * Draws nothing from the RNG: deciding must not move the rest of the game.
  */
 public final class Redirection {
-    /** A creature or permanent of the AI's own worth at least this is worth a card to save. */
-    private static final int WORTH_SAVING = 150;
+    /** What is saved and what the opponent loses instead, together worth at least this, are worth a card. */
+    private static final int WORTH_SAVING = 240;
 
     private Redirection() {
     }
@@ -43,7 +43,8 @@ public final class Redirection {
         if (aimed == null || aimed.getTargets().size() != 1 || !sa.canTargetSpellAbility(top)) {
             return no;
         }
-        if (!worthwhile(ai, aimed) || betterTarget(ai, sa, aimed, null) == null) {
+        final GameObject better = betterTarget(ai, sa, aimed, null);
+        if (better == null || !worthwhile(ai, aimed, better)) {
             return no;
         }
         sa.resetTargets();
@@ -62,7 +63,7 @@ public final class Redirection {
     }
 
     /** Something of the AI's that matters is about to be hurt, or the opponent's own creature improved. */
-    private static boolean worthwhile(final Player ai, final SpellAbility aimed) {
+    private static boolean worthwhile(final Player ai, final SpellAbility aimed, final GameObject better) {
         final GameObject victim = Iterables.getFirst(aimed.getTargets(), null);
         if (victim instanceof SpellAbility countered) {
             return aimed.getApi() == ApiType.Counter && ai.equals(countered.getActivatingPlayer())
@@ -70,7 +71,9 @@ public final class Redirection {
         }
         if (hurts(aimed)) {
             if (victim instanceof Card c) {
-                return ai.equals(c.getController()) && (c.isCommander() || value(c) >= WORTH_SAVING);
+                // one card saved and one of theirs lost instead
+                return ai.equals(c.getController()) && (c.isCommander()
+                        || value(c) + (better instanceof Card instead ? value(instead) : 0) >= WORTH_SAVING);
             }
             return ai.equals(victim) && (aimed.getApi() != ApiType.DealDamage
                     || ComputerUtil.predictDamageFromSpell(aimed.getRootAbility(), ai) >= Math.min(4, ai.getLife()));
