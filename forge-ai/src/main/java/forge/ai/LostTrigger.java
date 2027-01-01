@@ -102,6 +102,10 @@ public final class LostTrigger {
         if (sa.getApi() == ApiType.UntapAll && sa.getParamOrDefault("ValidCards", "").endsWith(".YouCtrl")) {
             return restIsHarmless(ai, sa); // Zacama: "untap all lands you control", and none was tapped yet when the AI looked
         }
+        if (sa.getApi() == ApiType.Effect && !sa.usesTargeting() && sa.hasParam("StaticAbilities")
+                && sa.getSVar(sa.getParam("StaticAbilities")).contains("AdjustLandPlays$")) {
+            return restIsHarmless(ai, sa); // Azusa's Many Journeys: "you may play an additional land", and no land in hand
+        }
         if (sa.getApi() == ApiType.Token && !sa.usesTargeting()) {
             // Threefold Thunderhulk: "create tokens equal to its power", which is 0 until its counters are on it
             return sa.getParamOrDefault("TokenOwner", "You").equals("You") && restIsHarmless(ai, sa);

@@ -1,5 +1,7 @@
 package forge.ai;
 
+import java.util.stream.Collectors;
+import java.util.Comparator;
 import java.util.Arrays;
 import forge.game.ability.AbilityUtils;
 import forge.game.combat.Combat;
@@ -68,6 +70,8 @@ public final class SpellPlans {
             return dayOfBlackSun(ai, sa);
         case "Moonmist":
             return SpellApiToAi.Converter.get(ApiType.Fog).canPlay(ai, sa);
+        case "Victimize":
+            return victimize(ai, sa);
         case "Highway Robbery":
             return highwayRobbery(ai);
         case "Smell Fear":
@@ -436,6 +440,27 @@ public final class SpellPlans {
     }
 
     /** Discard a card or sacrifice a land, and draw two. */
+    /** "Choose two creature cards in your graveyard. Sacrifice a creature. If you do, return them": the worst for the best two. */
+    private static AiAbilityDecision victimize(final Player ai, final SpellAbility sa) {
+        if (!ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai) || !quiet(ai)) {
+            return no(AiPlayDecision.WaitForMain2);
+        }
+        final SpellAbility rise = sa.getSubAbility();
+        final Card given = ComputerUtilCard.getWorstCreatureAI(ai.getCreaturesInPlay());
+        rise.setActivatingPlayer(ai);
+        rise.resetTargets();
+        final List<Card> back = CardUtil.getValidCardsToTarget(rise).stream().sorted(Comparator.comparingInt((Card c) -> -ComputerUtilCard.evaluateCreature(c))
+                .thenComparingInt(Card::getId)).limit(2).collect(Collectors.toList());
+        if (given == null || back.size() < 2) {
+            return no(AiPlayDecision.MissingNeededCards);
+        }
+        if (ComputerUtilCard.evaluateCreature(back.get(0)) + ComputerUtilCard.evaluateCreature(back.get(1)) < Trade.value(given) + 120) {
+            return no(AiPlayDecision.CostNotAcceptable);
+        }
+        rise.getTargets().addAll(back);
+        return yes();
+    }
+
     private static AiAbilityDecision highwayRobbery(final Player ai) {
         if (!ownMain(ai) || !quiet(ai)) {
             return no(AiPlayDecision.AnotherTime);

@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.game.combat.CombatUtil;
 import forge.ai.LostTrigger;
 import forge.game.phase.PhaseType;
 import forge.game.phase.PhaseHandler;
@@ -61,6 +62,9 @@ public class AnimateAllAi extends SpellAbilityAi {
     private static AiAbilityDecision overrun(final Player ai, final SpellAbility sa) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         final Combat combat = ai.getGame().getCombat();
+        if (ph.is(PhaseType.MAIN1, ai) && ai.getGame().getStack().isEmpty() && worthAttackingWith(ai, sa)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
         if (combat == null || !ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS) || !ai.getGame().getStack().isEmpty()) {
             return new AiAbilityDecision(0, AiPlayDecision.WaitForCombat);
         }
@@ -85,6 +89,28 @@ public class AnimateAllAi extends SpellAbilityAi {
         final boolean lethal = opp != null && damage > 0 && through < opp.getLife() && through + damage >= opp.getLife();
         return lethal || fights >= 2 || damage + 4 * fights >= 6 ? new AiAbilityDecision(100, AiPlayDecision.WillPlay)
                 : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    /**
+     * Before the attack, for a board of small creatures that would stay at home: with three or more that gain nine power
+     * together, or when those the opponent cannot block are enough to win.
+     */
+    private static boolean worthAttackingWith(final Player ai, final SpellAbility sa) {
+        final int power = Integer.parseInt(sa.getParam("Power"));
+        int attackers = 0;
+        int gain = 0;
+        for (final Card c : CardLists.getValidCards(ai.getCreaturesInPlay(), sa.getParam("ValidCards"), ai, sa.getHostCard(), sa)) {
+            if (CombatUtil.canAttack(c)) {
+                attackers++;
+                gain += Math.max(0, power - c.getCurrentPower());
+            }
+        }
+        final Player opp = ai.getWeakestOpponent();
+        if (opp == null || gain == 0) {
+            return false;
+        }
+        final int blockers = CardLists.count(opp.getCreaturesInPlay(), Card::isUntapped);
+        return attackers >= 3 && gain >= 9 || (attackers - blockers) * power >= opp.getLife();
     }
 
     @Override

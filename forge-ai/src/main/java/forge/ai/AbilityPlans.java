@@ -1,5 +1,11 @@
 package forge.ai;
 
+import com.google.common.collect.Lists;
+import forge.game.spellability.AbilitySub;
+import forge.game.keyword.Keyword;
+import forge.game.cost.CostTapType;
+import forge.game.combat.CombatUtil;
+import forge.game.ability.effects.CharmEffect;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.StreamSupport;
@@ -40,7 +46,8 @@ public final class AbilityPlans {
         final boolean fromHand = host.isInZone(ZoneType.Hand);
         switch (sa.getApi()) {
         case Effect:
-            return fromHand && sa.usesTargeting() && exilesItselfFromHand(sa) ? landForNow(ai, sa) : letsAllThrough(sa) ? allThrough(ai, sa) : null;
+            return fromHand && sa.usesTargeting() && exilesItselfFromHand(sa) ? landForNow(ai, sa) : letsAllThrough(sa) ? allThrough(ai, sa)
+                    : slipsPastByTapping(sa) ? slipPast(ai, sa) : null;
         case Token:
             return fromHand && !"AlwaysOnDiscard".equals(sa.getParam("AILogic")) ? tokensFromHand(ai, sa) : null;
         case GenericChoice:
@@ -60,7 +67,15 @@ public final class AbilityPlans {
         case SetState:
             return sa.usesTargeting() && sa.getParamOrDefault("ValidTgts", "").startsWith("Incubator") ? hatch(ai, sa) : null;
         case ChangeZone:
-            return leavesForAMoment(sa) ? outOfDanger(ai, sa) : null;
+            return leavesForAMoment(sa) ? outOfDanger(ai, sa) : host.isLand() && sacrificesItself(sa) && !fromHand ? landForACard(ai, sa) : null;
+        case Destroy:
+        case Charm:
+            return host.isCreature() && sacrificesItself(sa) ? destroyForItself(ai, sa) : null;
+        case Draw:
+            return sacrificesItself(sa) && !sa.usesTargeting() && "You".equals(sa.getParamOrDefault("Defined", "You")) ? drawForItself(ai, sa) : null;
+        case MakeCard:
+            return onlyManaOrTap(sa) && "Battlefield".equals(sa.getParam("Zone")) ? whenIdle(ai, sa) || ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai)
+                    && quiet(ai) ? yes() : no(AiPlayDecision.AnotherTime) : null;
         default:
             return null;
         }
@@ -217,6 +232,73 @@ public final class AbilityPlans {
         return no(AiPlayDecision.CantPlayAi);
     }
 
+    /** Cankerbloom, Thrashing Brontodon: a small creature for an artifact or an enchantment that is worth more. */
+    private static AiAbilityDecision destroyForItself(final Player ai, final SpellAbility sa) {
+        final List<? extends SpellAbility> ways = sa.getApi() == ApiType.Charm ? CharmEffect.makePossibleOptions(sa) : List.of(sa);
+        SpellAbility best = null;
+        Card target = null;
+        for (final SpellAbility way : ways) {
+            if (way.getApi() != ApiType.Destroy || !way.usesTargeting() || !way.getParam("ValidTgts").matches("(Artifact|Enchantment)[^,]*(,(Artifact|Enchantment)[^,]*)?")) {
+                continue;
+            }
+            way.setActivatingPlayer(ai);
+            way.resetTargets();
+            for (final Card c : CardUtil.getValidCardsToTarget(way)) {
+                if (c.getController().isOpponentOf(ai) && c.canBeDestroyed() && !c.isToken() && (target == null || Trade.value(c) > Trade.value(target))) {
+                    target = c;
+                    best = way;
+                }
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final boolean lost = !Trade.doomed(ai, sa, List.of(sa.getHostCard())).isEmpty() || !quiet(ai)
+                && ComputerUtil.predictThreatenedObjects(ai, sa, true).contains(sa.getHostCard());
+        final boolean worthIt = Trade.value(target) >= Trade.value(sa.getHostCard()) + 20 && !sa.getHostCard().isCommander();
+        if (!lost && (!worthIt || !quiet(ai) || !ph.is(PhaseType.MAIN2, ai) && !whenIdle(ai, sa))) {
+            return null;
+        }
+        best.getTargets().add(target);
+        if (sa.getApi() == ApiType.Charm) {
+            sa.setSubAbility(null);
+            sa.setChosenList(Lists.newArrayList((AbilitySub) best));
+        }
+        return yes();
+    }
+
+    /** Drix Interlacer: two cards or more for an artifact. Merfolk Windrobber: a card for a small creature, when the hand is empty or it dies. */
+    private static AiAbilityDecision drawForItself(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        final int cards = AbilityUtils.calculateAmount(host, sa.getParamOrDefault("NumCards", "1"), sa);
+        if (host.isLand() || host.isCommander() || !host.getManaAbilities().isEmpty() || cards < 1 || ai.getCardsIn(ZoneType.Library).size() < cards + 5) {
+            return null;
+        }
+        final boolean now = whenIdle(ai, sa) || quiet(ai) && ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai);
+        if (host.isCreature()) {
+            final boolean lost = !quiet(ai) && ComputerUtil.predictThreatenedObjects(ai, sa, true).contains(host)
+                    || !Trade.doomed(ai, sa, List.of(host)).isEmpty();
+            return lost || now && ComputerUtilCard.evaluateCreature(host) <= SMALL_CREATURE && !host.isEquipped() && !host.isEnchanted()
+                    && (cards >= 2 || ai.getCardsIn(ZoneType.Hand).size() <= 1) ? yes() : null;
+        }
+        return now && cards >= 2 ? yes() : null;
+    }
+
+    /** Axgard Armory, The World Tree: a land that has done its work, for cards from the library. */
+    private static AiAbilityDecision landForACard(final Player ai, final SpellAbility sa) {
+        final String wanted = sa.getParamOrDefault("ChangeType", "");
+        if (!"Library".equals(sa.getParam("Origin")) || sa.usesTargeting() || wanted.contains("Land") || wanted.contains("Basic")
+                || sa.getPayCosts().getTotalMana() == null || sa.getPayCosts().getTotalMana().getCMC() < 3) {
+            return null;
+        }
+        if (ai.getLandsInPlay().size() < 6 || !whenIdle(ai, sa) && !ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai) || !quiet(ai)) {
+            return null;
+        }
+        final String[] kinds = wanted.replace("EACH ", "").split(" & |,");
+        return CardLists.getValidCards(ai.getCardsIn(ZoneType.Library), kinds, ai, sa.getHostCard(), sa).isEmpty() ? null : yes();
+    }
+
     // -- the board ---------------------------------------------------------------------------
 
     private static boolean letsAllThrough(final SpellAbility sa) {
@@ -240,6 +322,24 @@ public final class AbilityPlans {
         }
         final int attack = damage;
         return ai.getOpponents().anyMatch(o -> attack >= o.getLife()) ? yes() : no(AiPlayDecision.CantPlayAi);
+    }
+
+    private static boolean slipsPastByTapping(final SpellAbility sa) {
+        final String statics = sa.getParam("StaticAbilities");
+        return statics != null && !sa.usesTargeting() && "Self".equals(sa.getParam("RememberObjects")) && sa.getSVar(statics).contains("CantBlockBy")
+                && sa.getHostCard().isCreature() && sa.getPayCosts().hasSpecificCostType(CostTapType.class);
+    }
+
+    /** Sure-Footed Infiltrator: another creature taps, one that will not attack anyway, and this one cannot be blocked. */
+    private static AiAbilityDecision slipPast(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        if (!ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai) || !quiet(ai) || sa.getActivationsThisTurn() > 0) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final boolean blockers = ai.getOpponents().anyMatch(o -> o.getCreaturesInPlay().anyMatch(c -> c.isUntapped() && CombatUtil.canBlock(host, c)));
+        final boolean helper = ai.getCreaturesInPlay().stream().filter(c -> c != host && c.isUntapped() && !CombatUtil.canAttack(c) && !c.hasKeyword(Keyword.DEFENDER)
+                && c.isValid(sa.getPayCosts().getCostPartByType(CostTapType.class).getType().split(";"), ai, host, sa)).count() > 0;
+        return blockers && helper && CombatUtil.canAttack(host) ? yes() : no(AiPlayDecision.CantPlayAi);
     }
 
     /** Progenitor Exarch, Elvish Vatkeeper: the Incubator with the most counters becomes a creature. */
