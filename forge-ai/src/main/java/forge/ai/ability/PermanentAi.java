@@ -222,6 +222,7 @@ public class PermanentAi extends SpellAbilityAi {
         // don't play cards without being able to pay the upkeep for
         boolean hasUpkeepCost = false;
         int upkeepLifeLoss = 0;
+        int lifeEachTurn = 0;
         Cost upkeepCost = new Cost("0", true);
         for (Trigger t : source.getTriggers()) {
             if (!TriggerType.Phase.equals(t.getMode())) {
@@ -249,6 +250,8 @@ public class PermanentAi extends SpellAbilityAi {
                 if (AbilityUtils.getDefinedPlayers(source, ab.getParam("Defined"), ab).contains(ai)) {
                     upkeepLifeLoss += AbilityUtils.calculateAmount(source, ab.getParam("LifeAmount"), ab);
                 }
+            } else if (AiController.fixesCastVetoes(ai)) {
+                lifeEachTurn += lifeLostBeside(ai, source, ab);
             }
         }
 
@@ -268,12 +271,30 @@ public class PermanentAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
+        if (lifeEachTurn > 0 && ai.getLife() <= 2 * lifeEachTurn + 1 && ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife()) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
+
         // check for specific AI preferences
         if (castPreferenceSaysNo(ai, source)) {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /** Phyrexian Arena, Dark Confidant: a card each turn and the life that goes with it. Three life stand for a card not seen yet. */
+    private static int lifeLostBeside(final Player ai, final Card source, final SpellAbility upkeep) {
+        int life = 0;
+        upkeep.setActivatingPlayer(ai);
+        for (SpellAbility part = upkeep.getSubAbility(); part != null; part = part.getSubAbility()) {
+            if (part.getApi() == ApiType.LoseLife && !part.usesTargeting() && "You".equals(part.getParamOrDefault("Defined", "You"))
+                    && !part.hasParam("ConditionCheckSVar") && !part.hasParam("UnlessCost")) {
+                final String amount = part.getParamOrDefault("LifeAmount", "0");
+                life += part.getSVar(amount).startsWith("Remembered") ? 3 : AbilityUtils.calculateAmount(source, amount, part);
+            }
+        }
+        return life;
     }
 
     /**
