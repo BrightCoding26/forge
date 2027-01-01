@@ -215,6 +215,9 @@ final class TurnPlan {
         if (!sa.isActivatedAbility() || sa.getApi() != ApiType.Animate || sa.getPayCosts().hasTapCost() && sa.getHostCard().isLand()) {
             return false;
         }
+        if (sa.usesTargeting() && sa.getTargetCard() == null) {
+            return sa.getParamOrDefault("ValidTgts", "").startsWith("Land"); // the target is chosen later
+        }
         final Card land = sa.usesTargeting() ? sa.getTargetCard() : sa.getHostCard();
         return land != null && land.isLand() && !land.isTapped() && !land.getManaAbilities().isEmpty() && !land.hasKeyword(Keyword.VIGILANCE)
                 && !sa.getParamOrDefault("Keywords", "").contains("Vigilance");
