@@ -585,6 +585,11 @@ public class AiCostDecision extends CostDecisionMakerBase {
             return PaymentDecision.card(getBestCreatureAI(hand));
         }
 
+        if (AiController.fixesCastVetoes(player) && LastCards.showsItsPower(ability)) {
+            final Card shown = LastCards.strongest(CardLists.getValidCards(player.getCardsIn(cost.getRevealFrom()), type.split(";"), player, source, ability));
+            return shown == null ? null : PaymentDecision.card(shown);
+        }
+
         int c = cost.getAbilityAmount(ability);
 
         final AiController aic = ((PlayerControllerAi)player.getController()).getAi();

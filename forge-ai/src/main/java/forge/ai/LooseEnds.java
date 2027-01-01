@@ -504,7 +504,7 @@ public final class LooseEnds {
     }
 
     /** So much damage among as many of their creatures as it kills, the best of them first. For Fire Covenant it is paid with life. */
-    private static AiAbilityDecision divide(final Player ai, final SpellAbility sa, final int damage, final int mostTargets) {
+    static AiAbilityDecision divide(final Player ai, final SpellAbility sa, final int damage, final int mostTargets) {
         final boolean life = sa.getHostCard().getName().equals("Fire Covenant");
         sa.resetTargets();
         sa.setXManaCostPaid(Math.max(1, Math.min(damage, mostTargets)));

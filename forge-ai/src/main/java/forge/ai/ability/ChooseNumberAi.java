@@ -17,7 +17,8 @@ public class ChooseNumberAi extends SpellAbilityAi {
             final boolean watched = AiController.fixesCastVetoes(aiPlayer)
                     && sa.getHostCard().getTriggers().stream()
                             .anyMatch(t -> t.getParamOrDefault("ValidCard", "").contains("Card.cmcEQChosen")); // Talion counts three numbers
-            if (sa.getSubAbility() == null && !watched) {
+            final boolean noChoice = AiController.fixesCastVetoes(aiPlayer) && (sa.hasParam("Random") || sa.hasParam("KeepSecret")); // Haktos, Ominous Lockbox
+            if (sa.getSubAbility() == null && !watched && !noChoice) {
                 return new AiAbilityDecision(0, AiPlayDecision.MissingLogic);
             }
         }

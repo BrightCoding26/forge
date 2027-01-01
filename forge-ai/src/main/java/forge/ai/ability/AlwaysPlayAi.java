@@ -29,6 +29,14 @@ public class AlwaysPlayAi extends SpellAbilityAi {
             }
             sa.getTargets().add(best);
         }
+        if (sa.getApi() == ApiType.Heist && sa.usesTargeting() && AiController.fixesCastVetoes(aiPlayer)) {
+            sa.resetTargets();
+            final Player foe = aiPlayer.getWeakestOpponent();
+            if (!sa.canTarget(foe)) {
+                return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+            }
+            sa.getTargets().add(foe);
+        }
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
     }
 

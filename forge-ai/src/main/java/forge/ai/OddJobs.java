@@ -117,7 +117,7 @@ public final class OddJobs {
         case "Dragonclaw Strike":
             return dragonclawStrike(ai, sa);
         default:
-            return null;
+            return LastCards.spell(ai, sa);
         }
     }
 
@@ -569,6 +569,8 @@ public final class OddJobs {
                     && part.getRootAbility().getApi() == ApiType.Token;
         case DelayedTrigger: // Howl of the Horde: the second copy, which is only there after an attack
             return "SpellCopy".equals(part.getParam("AILogic")) && "SpellCopy".equals(part.getRootAbility().getParam("AILogic"));
+        case EndTurn: // Hurkyl's Final Meditation
+            return part.getRootAbility().getApi() == ApiType.ChangeZoneAll;
         default:
             return false;
         }

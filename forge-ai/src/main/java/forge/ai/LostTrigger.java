@@ -194,15 +194,40 @@ public final class LostTrigger {
                 && sa.getParamOrDefault("Defined", "You").equals("You") && !sa.hasParam("DefinedPlayer")) {
             return restIsHarmless(ai, sa); // Yasharn: a search that finds nothing
         }
-        if (sa.getApi() == ApiType.ChangeZone && !sa.usesTargeting() && sa.getParamOrDefault("Origin", "").matches("Hand,Graveyard|Graveyard,Hand")
+        if (sa.getApi() == ApiType.ChangeZone && !sa.usesTargeting() && sa.getParamOrDefault("Origin", "").matches("Hand,Graveyard|Graveyard,Hand|Graveyard")
                 && "Battlefield".equals(sa.getParam("Destination")) && !sa.hasParam("DefinedPlayer")) {
             return restIsHarmless(ai, sa); // Danitha, Benalia's Hope: "you may put an Aura or Equipment onto the battlefield"
         }
+        if (sa.getApi() == ApiType.AddOrRemoveCounter) {
+            return true; // Quarry Hauler: one more or one less, as the AI likes, and mostly there are no counters
+        }
+        if (sa.getApi() == ApiType.MoveCounter && "Self".equals(sa.getParam("Defined"))) {
+            return restIsHarmless(ai, sa); // Aetherborn Marauder
+        }
+        if (sa.getApi() == ApiType.MakeCard && !sa.usesTargeting() && sa.hasParam("Conjure")) {
+            return restIsHarmless(ai, sa); // Outfitted Jouster
+        }
+        if (sa.getApi() == ApiType.AlterAttribute && "False".equals(sa.getParam("Activate")) && !sa.usesTargeting()) {
+            return restIsHarmless(ai, sa); // Absolving Lammasu: "all suspected creatures are no longer suspected"
+        }
+        if (sa.getApi() == ApiType.Discard && "TgtChoose".equals(sa.getParam("Mode")) && !sa.usesTargeting() && !sa.hasParam("NumCards")
+                && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.Heist) {
+            return true; // Impetuous Lootmonger: a card for a card
+        }
+        if (sa.getApi() == ApiType.PumpAll && sa.getParamOrDefault("KW", "").contains("power and toughness are switched")) {
+            return restIsHarmless(ai, sa); // Mangled Soulrager, a 1/4 that wants it
+        }
+        if (sa.getApi() == ApiType.Pump && sa.getParamOrDefault("Defined", "").startsWith("TriggeredCard") && helpsItsTarget(sa)) {
+            return restIsHarmless(ai, sa); // Alex Wilder
+        }
+        if (sa.getApi() == ApiType.Effect && !sa.usesTargeting() && sa.hasParam("Boon")) {
+            return restIsHarmless(ai, sa);
+        }
         if (sa.getApi() == ApiType.AnimateAll && !sa.usesTargeting() && !sa.hasParam("RemoveAllAbilities")
-                && sa.getParamOrDefault("ValidCards", "").matches("[^,]*YouCtrl[^,]*")) {
+                && sa.getParamOrDefault("ValidCards", "").matches("([^,]*(YouCtrl|YouOwn)[^,]*,?)+")) {
             return restIsHarmless(ai, sa); // The Thanos-Copter: "each Vehicle you control becomes an artifact creature"
         }
-        if (sa.getApi() == ApiType.UntapAll && sa.getParamOrDefault("ValidCards", "").endsWith(".YouCtrl")) {
+        if (sa.getApi() == ApiType.UntapAll && sa.getParamOrDefault("ValidCards", "").matches("[^,]*YouCtrl[^,]*")) {
             return restIsHarmless(ai, sa); // Zacama: "untap all lands you control", and none was tapped yet when the AI looked
         }
         if (sa.getApi() == ApiType.Effect && !sa.usesTargeting() && sa.hasParam("StaticAbilities")
@@ -234,7 +259,7 @@ public final class LostTrigger {
     private static boolean onlyOffers(final SpellAbility sa) {
         for (final String choice : sa.getParamOrDefault("Choices", "").split(",")) {
             final String what = sa.getSVar(choice);
-            if (!what.contains("UnlessSwitched$ True") && !what.contains("DB$ UnlockDoor") && !what.matches("DB\\$ ChangeZone .*Destination\\$ Hand.*")) {
+            if (!what.contains("UnlessSwitched$ True") && !what.contains("DB$ UnlockDoor") && !what.matches("DB\\$ Token .*TokenOwner\\$ You.*") && !what.matches("DB\\$ ChangeZone .*Destination\\$ Hand.*")) {
                 return false;
             }
         }
@@ -281,10 +306,13 @@ public final class LostTrigger {
             return sa.getParamOrDefault("ValidTgts", "").matches("[^,]*YouCtrl[^,]*"); // Long River Lurker: "can't be blocked this turn"
         }
         if (sa.getApi() == ApiType.Pump) {
-            return !sa.getParamOrDefault("NumAtt", "").startsWith("-") && !sa.getParamOrDefault("NumDef", "").startsWith("-");
+            return !sa.getParamOrDefault("KW", "").matches(".*(doesn't untap|can't attack|can't block).*") && !sa.getParamOrDefault("NumAtt", "").startsWith("-") && !sa.getParamOrDefault("NumDef", "").startsWith("-");
         }
         if (sa.getApi() == ApiType.Animate) {
-            return (sa.hasParam("Triggers") || sa.hasParam("Keywords")) && !sa.hasParam("RemoveAllAbilities") && !sa.hasParam("Power");
+            if (sa.getParamOrDefault("ValidTgts", "").equals("Forest") && sa.getParamOrDefault("Power", "").matches("[3-9]")) {
+                return true; // Awakener Druid: a 4/5 for as long as she stays
+            }
+            return (sa.hasParam("Triggers") || sa.hasParam("Keywords") || sa.hasParam("Abilities") && sa.getParamOrDefault("ValidTgts", "").contains("YouCtrl")) && !sa.hasParam("RemoveAllAbilities") && !sa.hasParam("Power");
         }
         return (sa.getApi() == ApiType.PutCounter || sa.getApi() == ApiType.MultiplyCounter)
                 && "P1P1".equals(sa.getParam("CounterType"));

@@ -207,7 +207,7 @@ public class DrawAi extends SpellAbilityAi {
                     if (null == decision)
                         return false;
                     for (Card discard : decision.cards) {
-                        if (!ComputerUtil.isWorseThanDraw(payer, discard)) {
+                        if (!ComputerUtil.isWorseThanDraw(payer, discard) && !LastCards.cyclesAway(payer, sa)) {
                             return false;
                         }
                     }

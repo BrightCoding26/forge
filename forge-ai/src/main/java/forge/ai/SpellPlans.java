@@ -867,7 +867,7 @@ public final class SpellPlans {
 
     /** Gain control of a creature with mana value X or less, and a copy of it for X of 5 or more. */
     /** Gain control of a creature with mana value X. It took tokens with X = 0, and nothing else. */
-    private static AiAbilityDecision entrancingMelody(final Player ai, final SpellAbility sa) {
+    static AiAbilityDecision entrancingMelody(final Player ai, final SpellAbility sa) {
         if (!ownMain(ai) || !quiet(ai)) {
             return no(AiPlayDecision.AnotherTime);
         }

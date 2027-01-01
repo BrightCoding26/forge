@@ -487,6 +487,10 @@ public class ComputerUtilAbility {
                     }
                     result.add(GameActionUtil.addOptionalCosts(sa, list));
                     choseOptCost = true;
+                    if (list.stream().allMatch(ocv -> ocv.getType() == OptionalCost.Kicker1 || ocv.getType() == OptionalCost.Kicker2
+                            || ocv.getType() == OptionalCost.Entwine || ocv.getType() == OptionalCost.Bargain) && LastCards.plainToo(activator, sa)) {
+                        result.add(sa);
+                    }
                 }
             }
 
