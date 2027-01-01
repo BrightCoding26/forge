@@ -2138,7 +2138,7 @@ public class AiController {
         final StringBuilder free = new StringBuilder();
         int through = 0;
         for (final Card a : combat.getAttackers()) {
-            if (combat.isBlocked(a) || combat.getDefenderPlayerByAttacker(a) != defender) {
+            if (!combat.getBlockers(a).isEmpty() || combat.getDefenderPlayerByAttacker(a) != defender) { // isBlocked is only set later
                 continue;
             }
             through += a.getNetCombatDamage();
@@ -2156,7 +2156,7 @@ public class AiController {
             }
         }
         System.out.println("CastAiDebug: T" + game.getPhaseHandler().getTurn() + " BLOCK " + defender.getName() + " life " + defender.getLife() + " through " + through
-                + " attackers " + combat.getAttackers().size() + " blocked " + combat.getAttackers().stream().filter(combat::isBlocked).count()
+                + " attackers " + combat.getAttackers().size() + " blocked " + combat.getAttackers().stream().filter(a -> !combat.getBlockers(a).isEmpty()).count()
                 + " idle " + idle.size() + " missed:" + free);
     }
 
