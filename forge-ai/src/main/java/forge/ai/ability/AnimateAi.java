@@ -107,7 +107,7 @@ public class AnimateAi extends SpellAbilityAi {
     /** Every trigger it grants is "when this dies, return it from the graveyard to the battlefield", and it grants nothing else. */
     public static boolean onlyGrantsReturnWhenDies(final SpellAbility sa) {
         if (!sa.hasParam("Triggers") || sa.hasParam("Power") || sa.hasParam("Toughness") || sa.hasParam("Types")
-                || sa.hasParam("Keywords") || sa.hasParam("Abilities") || sa.hasParam("RemoveAllAbilities")) {
+                || sa.hasParam("Abilities") || sa.hasParam("RemoveAllAbilities")) {
             return false;
         }
         for (final String name : sa.getParam("Triggers").split(",")) {

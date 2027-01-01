@@ -23,11 +23,22 @@ public final class Threatened {
     private Threatened() {
     }
 
+    /** For any other api the prediction sees no danger at all: Undying Malice let Murder happen and waited for a fight. */
+    private static boolean isKnownSaviour(final SpellAbility sa) {
+        if (sa == null || sa.getApi() == null) {
+            return false;
+        }
+        return switch (sa.getApi()) {
+        case Regenerate, ChangeZone, Pump, PumpAll, Protection, PutCounter, PutCounterAll -> true;
+        default -> false;
+        };
+    }
+
     /** The AI's cards among {@code candidates} that the stack or the current combat will destroy, best first among creatures. */
     public static CardCollection among(final Player ai, final SpellAbility sa, final Iterable<Card> candidates) {
         final CardCollection out = new CardCollection();
         final List<GameObject> onStack = ai.getGame().getStack().isEmpty() ? List.of()
-                : ComputerUtil.predictThreatenedObjects(ai, sa, true);
+                : ComputerUtil.predictThreatenedObjects(ai, isKnownSaviour(sa) ? sa : null, true);
         final Combat combat = ai.getGame().getCombat();
         final boolean blocked = combat != null
                 && ai.getGame().getPhaseHandler().getPhase().isAfter(PhaseType.COMBAT_DECLARE_ATTACKERS);

@@ -46,8 +46,8 @@ final class Rescue {
         if (sa.isPwAbility()) {
             return null;
         }
-        for (SpellAbility part = sa.getSubAbility(); part != null; part = part.getSubAbility()) {
-            if (part.getApi() == ApiType.Animate && AnimateAi.onlyGrantsReturnWhenDies(part)) {
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            if (part.getApi() == ApiType.Animate && (part != sa || part.hasParam("Keywords")) && !sa.isActivatedAbility() && AnimateAi.onlyGrantsReturnWhenDies(part)) {
                 return comesBack(ai, sa, part); // Malakir Rebirth, Supernatural Stamina
             }
         }
@@ -92,7 +92,7 @@ final class Rescue {
         if (aimed == null || costsTooMuch(ai, sa)) {
             return null;
         }
-        for (final Card c : Threatened.among(ai, sa, CardLists.getTargetableCards(ai.getCreaturesInPlay(), aimed))) {
+        for (final Card c : Threatened.among(ai, null, CardLists.getTargetableCards(ai.getCreaturesInPlay(), aimed))) {
             if (!c.isToken() && Trade.value(c) >= WORTH_A_CARD && aimAt(sa, aimed, c)) {
                 return TaughtCards.yes();
             }
@@ -119,6 +119,17 @@ final class Rescue {
                         return true;
                     }
                 }
+            }
+        }
+        return false;
+    }
+
+    /** Elvish Visionary: to play it again is worth something. */
+    static boolean entersWithAGift(final Card card) {
+        for (final SpellAbility sa : enteringAbilities(card)) {
+            if (sa.getApi() == ApiType.Draw || sa.getApi() == ApiType.Token || sa.getApi() == ApiType.GainLife || sa.getApi() == ApiType.Dig
+                    || sa.getApi() == ApiType.ChangeZone || sa.getApi() == ApiType.Destroy || sa.getApi() == ApiType.DealDamage) {
+                return true;
             }
         }
         return false;

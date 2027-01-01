@@ -369,6 +369,12 @@ public class PlayerControllerAi extends PlayerController {
         if (AiController.fixesCastVetoes(player) && min == 0 && sa.getHostCard() != null && "Scapeshift".equals(sa.getHostCard().getName())) {
             return CardLists.filter(MoreTaughtCards.scapeshiftLands(player), validTargets::contains);
         }
+        if (AiController.fixesCastVetoes(player) && max == 1 && player.equals(sa.getActivatingPlayer()) && Trade.drawsByPower(sa)) {
+            final Card given = Trade.forCards(player, sa, validTargets, Integer.MIN_VALUE);
+            if (given != null) {
+                return new CardCollection(given);
+            }
+        }
         final CardCollectionView sacrificed = ComputerUtil.choosePermanentsToSacrifice(player, validTargets, max, sa, false, min == 0);
         if (sacrificed != null && min == 0 && max > 1 && forge.ai.ability.SacrificeWorth.applies(sa)) {
             return forge.ai.ability.MayDecisions.limitSacrifices(player, sa, sacrificed); // "any number": not all of them

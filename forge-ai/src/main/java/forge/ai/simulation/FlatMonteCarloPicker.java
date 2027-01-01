@@ -2289,6 +2289,9 @@ public final class FlatMonteCarloPicker {
         if (host == null || host.hasSVar("MustCastInUpkeep") || sa.isTrigger()) {
             return false;
         }
+        if (TempoPlans.isForTheirUpkeep(player, sa)) {
+            return false; // Silence, Time Stop: the turn that has just begun is what they are for
+        }
         final Game game = host.getGame();
         // "cast only during your upkeep and end step": it can wait while a permitted step is still to come this turn
         if (sa.getRestrictions() != null && sa.getRestrictions().getPhases() != null && !sa.getRestrictions().getPhases().isEmpty()) {

@@ -112,6 +112,10 @@ public final class TaughtCards {
         case "Shatter the Sky":
             return shatterTheSky(ai);
         default:
+            final AiAbilityDecision tempo = TempoPlans.spell(ai, sa);
+            if (tempo != null) {
+                return tempo;
+            }
             final AiAbilityDecision more = MoreTaughtCards.spell(ai, sa);
             return more != null ? more : rummages(sa) ? rummage(ai, sa) : flings(sa) ? fling(ai, sa) : replays(sa) ? replay(ai, sa)
                     : cantrips(sa) ? cantrip(ai, sa) : null;

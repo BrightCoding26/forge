@@ -147,6 +147,16 @@ public class CopySpellAbilityAi extends SpellAbilityAi {
             }
         }
 
+        if (AiController.fixesCastVetoes(aiPlayer) && sa.usesTargeting() && "Spell".equals(sa.getParam("TargetType")) && !aiPlayer.getGame().getStack().isEmpty()
+                && aiPlayer.getGame().getStack().peekAbility().getActivatingPlayer().isOpponentOf(aiPlayer)) {
+            // Dualcaster Mage: the same question as for a Twincast
+            sa.resetTargets();
+            final AiAbilityDecision copies = checkApiLogic(aiPlayer, sa);
+            if (copies.willingToPlay() && !sa.getTargets().isEmpty()) {
+                return copies;
+            }
+        }
+
         if (mandatory) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }

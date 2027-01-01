@@ -177,6 +177,10 @@ public final class SpellPlans {
         final Predicate<Card> nonland = c -> !c.isLand();
         final Predicate<Card> dies = c -> c.canBeDestroyed();
         switch (sa.getHostCard().getName()) {
+        case "Blasphemous Edict":
+            return lost(ai, c -> c.isCreature() && c.canBeSacrificedBy(sa, true), 0, 0);
+        case "Ultima":
+            return ai.getGame().getPhaseHandler().is(PhaseType.MAIN2) ? lost(ai, c -> (c.isCreature() || c.isArtifact()) && c.canBeDestroyed(), 0, 0) : 0;
         case "Tragic Arrogance":
             return keepingOneOfEach(ai, nonland, true);
         case "Mythos of Snapdax":

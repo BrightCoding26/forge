@@ -52,6 +52,12 @@ final class Trade {
         if (sa == null) {
             return null;
         }
+        if (sa.isSpell() && buysTokens(sa)) {
+            return fodderForTokens(ai, sa, candidates);
+        }
+        if (drawsByPower(sa)) {
+            return forCards(ai, sa, candidates, sa.isSpell() ? 50 : 0);
+        }
         if (!sa.isSpell()) {
             return buysTokens(sa) ? fodderForTokens(ai, sa, candidates) : spareToken(ai, sa, candidates);
         }
@@ -59,11 +65,41 @@ final class Trade {
             final Card ammo = flung(ai, sa);
             return ammo != null && candidates.contains(ammo) ? ammo : null;
         }
-        final int most = Math.max(SMALL, sa.usesTargeting() && LegalityGuard.isHostile(sa) ? bestTarget(ai, sa) - 60 : 0);
+        final int most = Math.max(SMALL, sa.usesTargeting() && LegalityGuard.isHostile(sa) ? bestTarget(ai, sa) - 60
+                : sa.getHostCard().isCreature() ? ComputerUtilCard.evaluateCreature(sa.getHostCard()) - 120 : 0); // Vile Mutilator
         final CardCollection small = CardLists.filter(candidates, c -> !c.isLand() && !c.isCommander() && c != sa.getHostCard()
                 && (value(c) <= most || comesBack(c)));
         return small.stream().min(Comparator.comparingInt((Card c) -> comesBack(c) ? 0 : value(c))
                 .thenComparingInt(Card::getId)).orElse(null);
+    }
+
+    /** Disciple of Bolas, Life's Legacy, Momentous Fall: as many cards as the creature given up has power. */
+    static boolean drawsByPower(final SpellAbility sa) {
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            if (part.getApi() == ApiType.Draw && part.getSVar(part.getParamOrDefault("NumCards", "1")).matches("(Sacrificed|RememberedLKI)\\$CardPower")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The one of them that leaves the AI with the most, or null when none is worth it. */
+    static Card forCards(final Player ai, final SpellAbility sa, final Iterable<Card> candidates, final int least) {
+        final int room = ai.getMaxHandSize() - ai.getCardsIn(ZoneType.Hand).size() + 2;
+        final CardCollection lost = doomed(ai, sa, candidates);
+        Card best = null;
+        int most = least;
+        for (final Card c : candidates) {
+            if (c.isCommander() || c == sa.getHostCard() || !c.isCreature() || c.getNetPower() < 2 || ai.getCardsIn(ZoneType.Library).size() < c.getNetPower() + 3) {
+                continue;
+            }
+            final int gain = 55 * Math.min(room, c.getNetPower()) - price(c, lost);
+            if (gain > most) {
+                most = gain;
+                best = c;
+            }
+        }
+        return best;
     }
 
     /** What the best permanent is worth that this spell takes from the opponent: the one it is aimed at, or may be. */
@@ -128,7 +164,7 @@ final class Trade {
 
     /** Ghoulcaller Gisa, Magda, Legion Extruder: "sacrifice a creature, three Treasures, another artifact: create tokens". */
     static boolean buysTokens(final SpellAbility sa) {
-        final CostSacrifice cost = sa.getApi() == ApiType.Token && sa.isActivatedAbility() && !sa.isPwAbility() && !sa.usesTargeting()
+        final CostSacrifice cost = sa.getApi() == ApiType.Token && (sa.isActivatedAbility() || sa.isSpell() && countsSacrificedPower(sa, "TokenAmount")) && !sa.isPwAbility() && !sa.usesTargeting()
                 ? sa.getPayCosts().getCostPartByType(CostSacrifice.class) : null;
         return cost != null && !cost.payCostFromSource() && cost.getAmount().matches("[1-9]") && sa.hasParam("TokenScript")
                 && !sa.getParam("TokenScript").contains(",") && !sa.hasParam("TokenPower")

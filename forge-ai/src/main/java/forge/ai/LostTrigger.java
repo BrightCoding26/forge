@@ -35,8 +35,14 @@ public final class LostTrigger {
     /** Whether to cast {@code card} although {@code refused}, its entering ability, would come to nothing. */
     static boolean worthCasting(final Player ai, final SpellAbility cast, final Card card, final SpellAbility refused,
             final Trigger trigger) {
+        if (card.getName().equals("Lost in the Maze")) {
+            return TempoPlans.mazeX(ai, cast) > 0; // X is not known yet when the trigger is asked about
+        }
+        if (Trade.drawsByPower(refused) && refused.getApi() == ApiType.Sacrifice) {
+            return Trade.forCards(ai, refused, CardLists.filter(ai.getCreaturesInPlay(), c -> c != card), -60) != null; // its own body comes on top
+        }
         return !canWait(ai, card) && harmless(ai, refused) && (goodWithoutIt(card, trigger)
-                || (!LegalityGuard.isHostile(refused) && manaToSpare(ai, cast, card)));
+                || ((!LegalityGuard.isHostile(refused) || refused.getParamOrDefault("ValidTgts", "").contains("YouCtrl")) && manaToSpare(ai, cast, card)));
     }
 
     /** The same for a card whose entering ability has nothing to aim at, which is asked before the trigger is. */
@@ -207,6 +213,9 @@ public final class LostTrigger {
         if (sa.isCurse()) {
             return false;
         }
+        if (sa.getApi() == ApiType.Effect) {
+            return sa.getParamOrDefault("ValidTgts", "").matches("[^,]*YouCtrl[^,]*"); // Long River Lurker: "can't be blocked this turn"
+        }
         if (sa.getApi() == ApiType.Pump) {
             return !sa.getParamOrDefault("NumAtt", "").startsWith("-") && !sa.getParamOrDefault("NumDef", "").startsWith("-");
         }
@@ -229,7 +238,7 @@ public final class LostTrigger {
             return card.getNetToughness() <= 0 || card.getNetPower() + card.getNetToughness() + (card.hasKeyword("Flying") ? 1 : 0) >= 2 * cmc - 1;
         }
         if (card.isSaga()) {
-            return false; // the first chapter is most of what a turn-one Saga is waiting for
+            return trigger != null && trigger.ensureAbility() != null && trigger.ensureAbility().usesTargeting() && trigger.ensureAbility().getMinTargets() == 0 && laterChaptersAreWorthIt(card, trigger);
         }
         if (card.isAura()) {
             // War Squeak: what the Aura gives for good is the card, "can't block this turn" is the extra
@@ -246,6 +255,21 @@ public final class LostTrigger {
                 || card.getTriggers().anyMatch(t -> t != trigger && !t.isChapter())
                 || card.getSpellAbilities().anyMatch(SpellAbility::isActivatedAbility)
                 || (trigger != null && !trigger.getParamOrDefault("ValidCard", "").equals("Card.Self"));
+    }
+
+    /** The first chapter is most of what a turn-one Saga is waiting for, but There and Back Again makes a 6/6 dragon in the end. */
+    private static boolean laterChaptersAreWorthIt(final Card card, final Trigger first) {
+        int worth = 0;
+        for (final Trigger t : card.getTriggers()) {
+            final SpellAbility sa = t == first || !t.isChapter() ? null : t.ensureAbility();
+            if (sa == null) {
+                continue;
+            }
+            worth += sa.getApi() == ApiType.Token && sa.getParamOrDefault("TokenOwner", "You").equals("You") ? 2
+                    : sa.getApi() == ApiType.Draw || sa.getApi() == ApiType.ChangeZone && "Library".equals(sa.getParam("Origin"))
+                    && !sa.getParamOrDefault("Destination", "").equals("Library") || sa.getApi() == ApiType.DealDamage || sa.getApi() == ApiType.PutCounterAll ? 1 : 0;
+        }
+        return worth >= 2;
     }
 
     /** A creature is still a creature. An enchantment that only exiles something is nothing at all without a target. */
