@@ -107,7 +107,7 @@ public final class MoreTaughtCards {
         case "Rydia, Summoner of Mist":
             return sa.getApi() == ApiType.ChangeZone ? rydia(ai, sa) : null;
         default:
-            return null;
+            return AbilityPlans.ability(ai, sa);
         }
     }
 

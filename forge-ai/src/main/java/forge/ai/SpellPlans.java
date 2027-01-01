@@ -140,6 +140,11 @@ public final class SpellPlans {
                 && !(sa.usesTargeting() && Arrays.stream(sa.getTargetRestrictions().getValidTgts()).anyMatch(t -> t.contains("X")));
     }
 
+    /** Moonmist's hint asks for a Human that can transform, but the card also prevents the combat damage. */
+    static boolean isMoreThanItsHint(final Card card) {
+        return card.getName().equals("Moonmist");
+    }
+
     private static boolean quiet(final Player ai) {
         return ai.getGame().getStack().isEmpty();
     }

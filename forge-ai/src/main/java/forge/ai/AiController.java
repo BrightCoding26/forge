@@ -1435,6 +1435,9 @@ public class AiController {
             return AiPlayDecision.CurseEffects;
         }
 
+        if (fixesCastVetoes() && SpellPlans.isMoreThanItsHint(card)) {
+            return AiPlayDecision.WillPlay;
+        }
         return ComputerUtilCard.checkNeedsToPlayReqs(card, sa);
     }
 

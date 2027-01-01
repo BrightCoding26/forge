@@ -1,5 +1,7 @@
 package forge.ai.ability;
 
+import forge.game.phase.PhaseType;
+import forge.game.phase.PhaseHandler;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Multiset;
 
@@ -97,6 +99,12 @@ public class CountersProliferateAi extends SpellAbilityAi {
         // if value >= mana cost, rating is 100
         // if value is half mana cost, rating is 50, etc.
         int rating = manaCost == 0 ? value : Math.min(100, value / manaCost * 100);
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        if (AiController.fixesCastVetoes(ai) && (manaCost == 0 || sa.isSpell() || ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn()))) {
+            // half the value was no value, as whole numbers, and without a mana cost one counter was one percent. An ability gets
+            // by with half when the mana has no other use
+            rating = Math.min(100, 100 * value / Math.max(1, manaCost));
+        }
         if (value > 0) {
             return new AiAbilityDecision(rating, AiPlayDecision.WillPlay);
         }

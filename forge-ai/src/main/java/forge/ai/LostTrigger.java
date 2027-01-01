@@ -99,6 +99,9 @@ public final class LostTrigger {
                 && sa.getParamOrDefault("Defined", "You").equals("You") && !sa.hasParam("DefinedPlayer")) {
             return restIsHarmless(ai, sa); // Yasharn: a search that finds nothing
         }
+        if (sa.getApi() == ApiType.UntapAll && sa.getParamOrDefault("ValidCards", "").endsWith(".YouCtrl")) {
+            return restIsHarmless(ai, sa); // Zacama: "untap all lands you control", and none was tapped yet when the AI looked
+        }
         if (sa.getApi() == ApiType.Token && !sa.usesTargeting()) {
             // Threefold Thunderhulk: "create tokens equal to its power", which is 0 until its counters are on it
             return sa.getParamOrDefault("TokenOwner", "You").equals("You") && restIsHarmless(ai, sa);
