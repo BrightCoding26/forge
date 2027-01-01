@@ -2124,6 +2124,29 @@ public class AiController {
                 aiAtk.declareAttackers(combat);
             }
         }
+        if (DEBUG_CAST_AI) {
+            noteStayingHome(attacker, combat);
+        }
+    }
+
+    /** Trace only: the creatures that could have attacked and did not, and what could have blocked them. */
+    private void noteStayingHome(final Player attacker, final Combat combat) {
+        final Player foe = attacker.getWeakestOpponent();
+        final CardCollection blockers = CardLists.filter(foe.getCreaturesInPlay(), c -> !c.isTapped());
+        final StringBuilder home = new StringBuilder();
+        for (final Card c : attacker.getCreaturesInPlay()) {
+            if (combat.isAttacking(c) || c.getNetPower() <= 0 || !CombatUtil.canAttack(c, foe)) {
+                continue;
+            }
+            final CardCollection able = CardLists.filter(blockers, b -> CombatUtil.canBlock(c, b));
+            final boolean dies = able.anyMatch(b -> LooseEnds.dies(c, LooseEnds.power(b), b));
+            final boolean gang = LooseEnds.dies(c, able.stream().mapToInt(LooseEnds::power).sum(), c);
+            home.append(' ').append(able.isEmpty() ? "FREE" : dies ? "risky" : gang ? "gang" : "SAFE").append('=').append(c.getName()).append(' ')
+                    .append(c.getNetPower()).append('/').append(c.getNetToughness()).append(';');
+        }
+        System.out.println("CastAiDebug: T" + game.getPhaseHandler().getTurn() + " ATTACK " + attacker.getName() + " life " + attacker.getLife() + " theirs " + foe.getLife()
+                + " their power " + foe.getCreaturesInPlay().stream().mapToInt(LooseEnds::power).sum() + " aggression " + lastAttackAggression
+                + " attackers " + combat.getAttackers().size() + " blockers " + blockers.size() + " home:" + home);
     }
 
     private void removeUnpayableAttackers(final Player attackingPlayer, Combat combat) {
