@@ -48,7 +48,7 @@ final class TurnPlan {
     static boolean mustWait(final Player ai, final SpellAbility sa, final List<SpellAbility> all, final Set<Integer> turnedDown) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         final PhaseType now = ph.getPhase();
-        if (!ph.isPlayerTurn(ai) || !ai.getGame().getStack().isEmpty() || sa.isPwAbility()) {
+        if (!ph.isPlayerTurn(ai) || !ai.getGame().getStack().isEmpty() || sa.isPwAbility() || LastCards.landPaysForItself(ai, sa)) {
             return false;
         }
         if (now.isBefore(PhaseType.MAIN1)) {
@@ -103,7 +103,7 @@ final class TurnPlan {
     static boolean keepsUpACounterspell(final Player ai, final SpellAbility sa, final List<SpellAbility> all, final Set<Integer> turnedDown) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         final Card host = sa.getHostCard();
-        if (!ph.isPlayerTurn(ai) || !ph.getPhase().isMain() || !ai.getGame().getStack().isEmpty() || host == null || sa.isPwAbility()) {
+        if (!ph.isPlayerTurn(ai) || !ph.getPhase().isMain() || !ai.getGame().getStack().isEmpty() || host == null || sa.isPwAbility() || LastCards.landPaysForItself(ai, sa)) {
             return false;
         }
         final boolean commander = sa.isSpell() && host.isCommander();

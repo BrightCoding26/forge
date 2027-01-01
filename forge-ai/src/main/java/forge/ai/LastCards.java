@@ -1,5 +1,9 @@
 package forge.ai;
 
+import forge.game.spellability.SpellAbilityPredicates;
+import forge.game.spellability.Spell;
+import forge.card.CardStateName;
+import java.util.function.Predicate;
 import static forge.ai.TaughtCards.no;
 import static forge.ai.TaughtCards.ownMain;
 import static forge.ai.TaughtCards.yes;
@@ -533,6 +537,71 @@ public final class LastCards {
             }
         }
         return false;
+    }
+
+    /**
+     * Oliphaunt, Troll of Khazad-dum: without a land in hand this turn's land comes from such a card, and for one mana the new
+     * land pays for it. The AI cast its spell first and then had nothing left for the land. Otherwise at the end of the
+     * opponent's turn, with mana to spare.
+     */
+    static AiAbilityDecision landcycling(final Player ai, final SpellAbility sa) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        if (!needsALandFrom(ai, sa) || !quiet(ai)) {
+            return null;
+        }
+        if (ph.is(PhaseType.MAIN1, ai) && ai.getLandsPlayedThisTurn() < ai.getMaxLandPlays()) {
+            return yes();
+        }
+        return ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn())
+                && TaughtCards.manaIsSpare(ai, sa, sa.getPayCosts().getTotalMana().getCMC()) ? yes() : null;
+    }
+
+    private static boolean needsALandFrom(final Player ai, final SpellAbility sa) {
+        return sa.isKeyword(Keyword.TYPECYCLING) && sa.getPayCosts().getTotalMana() != null && sa.getApi() == ApiType.ChangeZone
+                && ai.getLandsInPlay().size() < 8 && !ai.getCardsIn(ZoneType.Hand).anyMatch(Card::isLand)
+                && !CardLists.getValidCards(ai.getCardsIn(ZoneType.Library), sa.getParamOrDefault("ChangeType", "Land"), ai, sa.getHostCard(), sa)
+                .filter(Card::isLand).isEmpty();
+    }
+
+    /** One mana for the land that gives it back this turn: before everything else. */
+    static boolean landPaysForItself(final Player ai, final SpellAbility sa) {
+        return sa.isKeyword(Keyword.TYPECYCLING) && AiController.fixesCastVetoes(ai) && ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai)
+                && needsALandFrom(ai, sa) && sa.getPayCosts().getTotalMana().getCMC() <= 1 && ai.getLandsPlayedThisTurn() < ai.getMaxLandPlays();
+    }
+
+    /**
+     * Beseech the Mirror with its bargain: the card that is found is cast for free if its mana value is 4 or less. The AI fetched
+     * the best card of the library, which was mostly too dear for that and went to the hand.
+     */
+    static Card findForAFreeCast(final Player ai, final SpellAbility sa, final CardCollection found) {
+        final SpellAbility play = sa.getSubAbility();
+        if (play == null || play.getApi() != ApiType.Play || !play.hasParam("WithoutManaCost") || !play.hasParam("ValidSA")
+                || !"Remembered".equals(play.getParam("Defined")) || !AiController.fixesCastVetoes(ai)
+                || play.getConditions() != null && !play.getConditions().areMet(play)) {
+            return null;
+        }
+        final AiController brain = ((PlayerControllerAi) ai.getController()).getAi();
+        final Predicate<SpellAbility> valid = SpellAbilityPredicates.isValid(play.getParam("ValidSA").split(","), ai, sa.getHostCard(), play);
+        Card best = null;
+        int most = 0;
+        for (final Card c : found) {
+            if (c.isLand() || c.getManaCost().countX() > 0 || c.getCMC() < 2) {
+                continue;
+            }
+            final int worth = 100 * c.getCMC() + (c.isCreature() ? ComputerUtilCard.evaluateCreature(c) : c.isPlaneswalker() ? 250 : 150);
+            if (worth <= most) {
+                continue;
+            }
+            for (final SpellAbility spell : AbilityUtils.getSpellsFromPlayEffect(c, ai, CardStateName.Original, false, valid)) {
+                if (spell instanceof Spell free && !spell.isLandAbility()
+                        && brain.canPlayFromEffectAI((Spell) free.copyWithNoManaCost(), false, true) == AiPlayDecision.WillPlay) {
+                    best = c;
+                    most = worth;
+                    break;
+                }
+            }
+        }
+        return best;
     }
 
     /** With the kicker paid for, the spell may have nothing to do, and the plain one does: Urza's Rage was refused as soon as there were twelve lands. */

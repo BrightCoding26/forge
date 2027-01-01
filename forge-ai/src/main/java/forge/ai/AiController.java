@@ -4448,6 +4448,10 @@ public class AiController {
             if (forCombo != null) {
                 return forCombo;
             }
+            final Card free = origin.contains(ZoneType.Library) && destination == ZoneType.Exile ? LastCards.findForAFreeCast(player, sa, fetchList) : null;
+            if (free != null) {
+                return free;
+            }
         }
 
         if (sa.getApi() == ApiType.Learn) {

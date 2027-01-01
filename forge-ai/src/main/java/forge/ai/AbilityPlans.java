@@ -70,6 +70,12 @@ public final class AbilityPlans {
         if (fromHand && betterCast(ai, sa)) {
             return no(AiPlayDecision.AnotherTime);
         }
+        if (fromHand && sa.isCycling()) {
+            final AiAbilityDecision land = LastCards.landcycling(ai, sa);
+            if (land != null) {
+                return land;
+            }
+        }
         switch (sa.getApi()) {
         case Effect:
             return fromHand && sa.usesTargeting() && exilesItselfFromHand(sa) ? landForNow(ai, sa) : letsAllThrough(sa) ? allThrough(ai, sa)

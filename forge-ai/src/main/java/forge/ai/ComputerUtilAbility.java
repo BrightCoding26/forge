@@ -821,6 +821,10 @@ public class ComputerUtilAbility {
                 }
             }
 
+            if (source != null && source.isInZone(ZoneType.Hand) && LastCards.landPaysForItself(ai, sa)) {
+                p += 20;
+            }
+
             // positive and/or cheaper altcosts, try to take advantage while they're enabled
             if (sa.isSurged() || sa.isProwl() || sa.isSpectacle()) {
                 p += 9;
