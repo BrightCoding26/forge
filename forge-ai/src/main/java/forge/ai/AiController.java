@@ -3785,6 +3785,13 @@ public class AiController {
             try {
                 //avoid ComputerUtil.aiLifeInDanger in loops as it slows down a lot.. call this outside loops will generally be fast...
                 final boolean isLifeInDanger = massReanimation && ComputerUtil.aiLifeInDanger(player, true, 0);
+                if (fixCastVetoes && maxResults == 1) {
+                    final SpellAbility first = FirstOfAll.removal(player, all, other -> !isFailedCast(other) && canPlayAndPayFor(other) == AiPlayDecision.WillPlay);
+                    if (first != null) {
+                        approvedPlays.add(first);
+                        return approvedPlays;
+                    }
+                }
                 for (final SpellAbility sa : ComputerUtilAbility.getOriginalAndAltCostAbilities(all, player)) {
                     AITimeoutTracker.check();
 

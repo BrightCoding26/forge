@@ -49,6 +49,10 @@ public final class MoreTaughtCards {
         if (sa.getHostCard().hasKeyword(Keyword.OVERLOAD) && waitsForOverload(ai, sa)) {
             return no(AiPlayDecision.AnotherTime);
         }
+        final AiAbilityDecision overlooked = Overlooked.spell(ai, sa);
+        if (overlooked != null) {
+            return overlooked;
+        }
         if (drawsForBoth(sa)) {
             return drawForBoth(ai, sa);
         }

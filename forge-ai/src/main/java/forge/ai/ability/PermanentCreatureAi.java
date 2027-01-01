@@ -169,6 +169,8 @@ public class PermanentCreatureAi extends PermanentAi {
         } else if (isCommander && isMyMain1OrLater) {
             // Don't hold out specifically if this card is a commander, since otherwise it leads to stupid AI choices
             return true;
+        } else if (forge.ai.Overlooked.heldTooLong(ai, card, FlashTiming.waits(ai, card) ? 6 : 4)) {
+            return true; // every turn something else took the mana it was kept for
         } else if (hasETBTrigger && canCastAtOppTurn && !valuableBlocker && FlashTiming.waits(ai, card)) {
             return FlashTiming.isMoment(ai, card);
         } else if (wantToCastInMain1) {

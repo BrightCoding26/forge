@@ -572,7 +572,9 @@ public final class TaughtCards {
      */
     static boolean manaIsSpare(final Player ai, final SpellAbility sa, final int cost) {
         final int available = ComputerUtilMana.getAvailableManaEstimate(ai);
-        return !ai.getCardsIn(ZoneType.Hand).anyMatch(c -> c != sa.getHostCard() && c.isPermanent() && !c.isLand()
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final boolean untapsNext = ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn()); // then only what has flash wants it
+        return !ai.getCardsIn(ZoneType.Hand).anyMatch(c -> c != sa.getHostCard() && c.isPermanent() && !c.isLand() && (!untapsNext || c.hasKeyword(Keyword.FLASH))
                 && c.getCMC() <= available && c.getCMC() > available - cost);
     }
 

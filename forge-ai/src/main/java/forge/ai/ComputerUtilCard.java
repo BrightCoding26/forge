@@ -1372,6 +1372,9 @@ public class ComputerUtilCard {
         if (!sa.isSpell()) {
             return true;
         }
+        if (AiController.fixesCastVetoes(ai) && ph.isPlayerTurn(ai) && phaseType.isMain() && !destination.equals(ZoneType.Hand) && c.equals(FirstOfAll.threat(ai))) {
+            return true;
+        }
 
         //Check for cards that profit from spells - for example Prowess or Threshold
         if (phaseType == PhaseType.MAIN1 && ComputerUtil.castSpellInMain1(ai, sa)) {
@@ -2443,7 +2446,7 @@ public class ComputerUtilCard {
                 return AiPlayDecision.MissingNeededCards;
             }
         }
-        if (card.getSVar(needsToPlayVarName).length() > 0) {
+        if (card.getSVar(needsToPlayVarName).length() > 0 && !(sa != null && Overlooked.drawsAnyway(sa.getActivatingPlayer(), card))) {
             final String needsToPlay = card.getSVar(needsToPlayVarName);
             String sVar = needsToPlay.split(" ")[0];
             String comparator = needsToPlay.split(" ")[1];

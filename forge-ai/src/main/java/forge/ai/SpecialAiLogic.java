@@ -110,7 +110,21 @@ public class SpecialAiLogic {
         }
 
         Card choice = null;
-        if (!listOpp.isEmpty()) {
+        if (AiController.fixesCastVetoes(ai) && !listOpp.isEmpty()) {
+            // Resculpt: what is taken away against the 4/4 that is given for it, not the mana value of the one against the other
+            final int given = Trade.value(TokenAi.spawnToken(ai.getWeakestOpponent(), tokenSA));
+            int most = 45;
+            for (final Card c : listOpp) {
+                final int gain = (c.isCreature() && ComputerUtilCard.isUselessCreature(c.getController(), c) ? 0 : Trade.value(c)) + (c.isCommander() ? 50 : 0) - given;
+                if (gain > most && !c.isLand()) {
+                    most = gain;
+                    choice = c;
+                }
+            }
+            if (choice != null && ph.isPlayerTurn(ai) && ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_BLOCKERS) && (!choice.isCreature() || choice.isTapped())) {
+                return false; // the token could block
+            }
+        } else if (!listOpp.isEmpty()) {
             choice = ComputerUtilCard.getMostExpensivePermanentAI(listOpp);
             // can choice even be null?
 

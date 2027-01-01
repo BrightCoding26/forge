@@ -54,7 +54,7 @@ public final class LostTrigger {
         if (Trade.drawsByPower(refused) && refused.getApi() == ApiType.Sacrifice) {
             return Trade.forCards(ai, refused, CardLists.filter(ai.getCreaturesInPlay(), c -> c != card), -60) != null; // its own body comes on top
         }
-        return !canWait(ai, card) && harmless(ai, refused) && (goodWithoutIt(card, trigger)
+        return !canWait(ai, card) && harmless(ai, refused) && (goodWithoutIt(card, trigger) || card.isCreature() && Overlooked.heldTooLong(ai, card, 6)
                 || ((!LegalityGuard.isHostile(refused) || refused.getParamOrDefault("ValidTgts", "").contains("YouCtrl")) && manaToSpare(ai, cast, card)));
     }
 
@@ -98,7 +98,7 @@ public final class LostTrigger {
             if (!sa.getTargetRestrictions().getZone().contains(ZoneType.Stack) && sa.getTargetRestrictions().hasCandidates(sa)) {
                 continue; // LegalityGuard found only the AI's own permanents to hurt, or this one is fine
             }
-            return !keepsForACreature(ai, card, sa) && (goodWithoutIt(card, t) || (!LegalityGuard.isHostile(sa) && manaToSpare(ai, cast, card)));
+            return !keepsForACreature(ai, card, sa) && (goodWithoutIt(card, t) || card.isCreature() && Overlooked.heldTooLong(ai, card, 6) || (!LegalityGuard.isHostile(sa) && manaToSpare(ai, cast, card)));
         }
         return false;
     }
@@ -119,6 +119,9 @@ public final class LostTrigger {
      */
     private static boolean canWait(final Player ai, final Card card) {
         if (!card.hasKeyword(Keyword.FLASH) || (card.isCreature() && ComputerUtil.aiLifeInDanger(ai, true, 0))) {
+            return false;
+        }
+        if (card.isCreature() && Overlooked.heldTooLong(ai, card, 6) || card.isEquipment() && Overlooked.heldTooLong(ai, card, 4)) {
             return false;
         }
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
