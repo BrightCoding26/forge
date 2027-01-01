@@ -302,6 +302,12 @@ public class EffectAi extends SpellAbilityAi {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             } else if (logic.equals("Fight")) {
                 return FightAi.canFight(ai, sa, 0, 0);
+            } else if (logic.equals("Pump") && !sa.usesTargeting()) {
+                // Giant Koi cannot be blocked this turn: the look for a target failed with an error, and the AI did nothing at all that turn
+                final Card self = sa.getHostCard();
+                return phase.is(PhaseType.COMBAT_DECLARE_ATTACKERS, ai) && phase.getCombat() != null && phase.getCombat().isAttacking(self)
+                        && ai.getOpponents().getCreaturesInPlay().anyMatch(b -> forge.game.combat.CombatUtil.canBlock(self, b))
+                        ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.WaitForCombat);
             } else if (logic.equals("Pump")) {
                 sa.resetTargets();
                 List<Card> options = CardUtil.getValidCardsToTarget(sa);

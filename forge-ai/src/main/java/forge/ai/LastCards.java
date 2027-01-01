@@ -131,7 +131,7 @@ public final class LastCards {
             return !lost.isEmpty() && LooseEnds.aim(sa, lost.getFirst()) ? yes() : no(AiPlayDecision.TargetingFailed);
         }
         default:
-            return null;
+            return Stragglers.spell(ai, sa);
         }
     }
 
