@@ -86,12 +86,16 @@ final class ManaAtHome {
 
     /** Those of them whose mana buys more than they would deal damage. */
     private static List<Card> needed(final Player ai, final List<Card> makers, final Set<Integer> turnedDown, final List<SpellAbility> plays) {
-        for (final SpellAbility sa : ComputerUtilAbility.getSpellAbilities(CardCollection.combine(ai.getCardsIn(ZoneType.Hand), ai.getCardsIn(ZoneType.Command)), ai)) {
-            final Card host = sa.getHostCard();
-            sa.setActivatingPlayer(ai);
-            if (TurnPlan.isPermanentInHand(ai, sa) && !turnedDown.contains(host.getId()) && plays.stream().noneMatch(w -> w.getHostCard().equals(host))
-                    && ComputerUtilCost.canPayCost(sa, ai, false)) {
-                plays.add(sa);
+        for (final Card host : CardCollection.combine(ai.getCardsIn(ZoneType.Hand), ai.getCardsIn(ZoneType.Command))) {
+            if (turnedDown.contains(host.getId())) {
+                continue;
+            }
+            for (final SpellAbility sa : host.getSpellAbilities()) { // not what may be cast now: nothing may, in combat
+                sa.setActivatingPlayer(ai);
+                if (TurnPlan.isPermanentInHand(ai, sa) && ComputerUtilCost.canPayCost(sa, ai, false)) {
+                    plays.add(sa);
+                    break;
+                }
             }
         }
         if (plays.isEmpty()) {
