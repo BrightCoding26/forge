@@ -212,6 +212,12 @@ public class ChooseCardAi extends SpellAbilityAi {
         }
         final Card host = sa.getHostCard();
         final Player ctrl = host.getController();
+        if ("Final Showdown".equals(host.getName()) && AiController.fixesCastVetoes(ai)) {
+            final CardCollection lost = Threatened.among(ai, null, options); // indestructible for the one that needs it
+            if (!lost.isEmpty()) {
+                return lost.getFirst();
+            }
+        }
         String logic = sa.getParamOrDefault("AILogic", "");
         if (logic.contains("NotSelf")) {
             CardCollection opt = (CardCollection) options;

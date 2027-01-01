@@ -100,6 +100,25 @@ public class AnimateAi extends SpellAbilityAi {
         final CardCollection kills = CardLists.filter(opposing, c -> damage > 0
                 && !c.hasKeyword(Keyword.INDESTRUCTIBLE) && ComputerUtilCombat.getDamageToKill(c, false) <= damage);
         sa.resetTargets();
+        if (AiController.fixesCastVetoes(ai)) {
+            // without a creature of its own it deals no damage: an Elvish Mystic without abilities is still a 1/1
+            Card best = null;
+            int most = 49;
+            for (final Card c : opposing) {
+                final int whole = ComputerUtilCard.evaluateCreature(c);
+                final int lost = kills.contains(c) ? whole : whole - 80 - 15 * Math.max(0, c.getNetPower()) - 10 * Math.max(0, c.getNetToughness())
+                        + (c.isCommander() && !c.getRules().getOracleText().isEmpty() ? 120 : 0);
+                if (lost > most) {
+                    most = lost;
+                    best = c;
+                }
+            }
+            if (best == null) {
+                return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
+            }
+            sa.getTargets().add(best);
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
         sa.getTargets().add(ComputerUtilCard.getBestCreatureAI(kills.isEmpty() ? opposing : kills));
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
     }

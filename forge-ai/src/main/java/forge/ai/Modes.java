@@ -88,6 +88,11 @@ public final class Modes {
         return price > gain + 20;
     }
 
+    /** A creature is worth a card to keep. */
+    public static boolean worthSaving(final Player ai, final Card c) {
+        return c.getController().equals(ai) && (c.isCommander() || Trade.value(c) >= 130);
+    }
+
     private static int loyaltyWorth(final Player ai, final SpellAbility sa) {
         final Card walker = sa.getHostCard();
         final forge.game.cost.CostPart cost = sa.getPayCosts().getCostParts().get(0);

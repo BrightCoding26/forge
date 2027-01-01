@@ -56,6 +56,8 @@ public class CharmAi extends SpellAbilityAi {
             chosenList = choices.subList(1, choices.size());
         } else if ("Triskaidekaphobia".equals(ComputerUtilAbility.getAbilitySourceName(sa))) {
             chosenList = chooseTriskaidekaphobia(choices, ai);
+        } else if ("Final Showdown".equals(source.getName()) && choices.size() == 3 && AiController.fixesCastVetoes(ai)) {
+            chosenList = finalShowdown(ai, sa, choices);
         } else if (num == 1 && min <= 1 && FlickerLoopPlan.untapGoal(ai, sa.getHostCard()) != null
                 && untapMode(choices) != null) {
             // the flicker and copy loops: the creature untaps the big mana source, or the engine that copies it
@@ -121,6 +123,46 @@ public class CharmAi extends SpellAbilityAi {
         }
 
         return super.checkApiLogic(ai, sa);
+    }
+
+    /**
+     * Final Showdown: "destroy all creatures" for five more, and two small modes for one more each. The AI cast it for the small
+     * ones, in 16 of 18 games. It is for the sweep, with its own best creature kept, or to save a creature.
+     */
+    private List<AbilitySub> finalShowdown(final Player ai, final SpellAbility sa, final List<AbilitySub> choices) {
+        final List<AbilitySub> chosen = Lists.newArrayList();
+        AbilitySub sweep = null;
+        AbilitySub keep = null;
+        for (final AbilitySub mode : choices) {
+            mode.setActivatingPlayer(ai);
+            sweep = mode.getApi() == ApiType.DestroyAll ? mode : sweep;
+            keep = mode.getApi() == ApiType.ChooseCard ? mode : keep;
+        }
+        if (sweep == null || keep == null) {
+            return chosen;
+        }
+        final forge.game.phase.PhaseHandler ph = ai.getGame().getPhaseHandler();
+        if (!ai.getGame().getStack().isEmpty() || ph.is(forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS)) {
+            final forge.game.card.CardCollection lost = Threatened.among(ai, null, ai.getCreaturesInPlay());
+            if (!lost.isEmpty() && Modes.worthSaving(ai, lost.getFirst()) && canPayForAdditionalMode(sa, chosen, keep, ai)) {
+                chosen.add(keep);
+            }
+            return chosen;
+        }
+        if (!ph.is(forge.game.phase.PhaseType.MAIN1, ai) && !ph.is(forge.game.phase.PhaseType.MAIN2, ai)) {
+            return chosen;
+        }
+        final Card mine = ComputerUtilCard.getBestCreatureAI(ai.getCreaturesInPlay());
+        final List<AbilitySub> both = Lists.newArrayList(keep);
+        final boolean spares = mine != null && canPayForAdditionalMode(sa, both, sweep, ai);
+        final int gain = Modes.worth(ai, sweep) + 60 + (spares ? ComputerUtilCard.evaluateCreature(mine) * 4 / 5 : 0);
+        if (gain > 110 && canPayForAdditionalMode(sa, chosen, sweep, ai)) {
+            if (spares) {
+                chosen.add(keep);
+            }
+            chosen.add(sweep);
+        }
+        return chosen;
     }
 
     /** The modes the AI would play now, the one worth most in front; the others stay behind them in the order they had. */
