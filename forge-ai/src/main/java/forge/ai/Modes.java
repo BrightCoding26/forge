@@ -62,7 +62,7 @@ public final class Modes {
                 best = other;
             }
         }
-        if (AiController.DEBUG_CAST_AI && best != chosen) {
+        if (AiController.DEBUG_CAST_AI && line.indexOf(" | ") != line.lastIndexOf(" | ")) {
             System.out.println("CastAiDebug: loyalty of " + chosen.getHostCard().getName() + " " + chosen.getHostCard().getCurrentLoyalty() + ":" + line + " -> " + best.getApi());
         }
         return best;

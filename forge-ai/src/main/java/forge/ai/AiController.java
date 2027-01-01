@@ -2220,6 +2220,9 @@ public class AiController {
             }
             forgetOldFailedCasts();
             final List<SpellAbility> chosen = chooseSpellAbilityToPlayImpl();
+            if (DEBUG_CAST_AI && (chosen == null || chosen.isEmpty()) && game.getPhaseHandler().is(PhaseType.MAIN2, player) && game.getStack().isEmpty()) {
+                noteLeftUndone();
+            }
             if (SimAudit.ENABLED) {
                 SimAudit.afterChoice(game, player, chosen);
             }
@@ -2229,6 +2232,32 @@ public class AiController {
         } finally {
             AITimeoutTracker.disarm(limit);
             AITimeoutTracker.end(id);
+        }
+    }
+
+    /** Trace only: what the AI could have paid for and did not use in this turn. */
+    private void noteLeftUndone() {
+        final java.util.Random games = MyRandom.getRandom();
+        MyRandom.setRandom(new java.util.Random(1)); // a trace must not change the game
+        try {
+            final StringBuilder line = new StringBuilder("CastAiDebug: T" + game.getPhaseHandler().getTurn() + " " + player.getName() + " leaves undone:");
+            for (final Card c : player.getCardsIn(ZoneType.Battlefield)) {
+                if (c.isEquipment() && !c.isEquipping() && !player.getCreaturesInPlay().isEmpty()) {
+                    line.append(" | loose ").append(c.getName());
+                }
+                for (final SpellAbility sa : c.getAllPossibleAbilities(player, true)) {
+                    if (!sa.isActivatedAbility() || sa.isManaAbility() || sa.isPwAbility() || sa.isEquip()) {
+                        continue;
+                    }
+                    sa.setActivatingPlayer(player);
+                    if (sa.isLegalAfterStack() && ComputerUtilCost.canPayCost(sa, player, false)) {
+                        line.append(" | ").append(c.getName()).append(" ~ ").append(sa.getApi()).append(" ~ ").append(sa.getPayCosts());
+                    }
+                }
+            }
+            System.out.println(line);
+        } finally {
+            MyRandom.setRandom(games);
         }
     }
 
