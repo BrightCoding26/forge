@@ -99,10 +99,19 @@ public final class ManaSacrifice {
             if (cost <= FODDER_MAX * given.size()) {
                 return true;
             }
+            if (AiController.fixesCastVetoes(ai) && canWait(ai, paidFor) && given.anyMatch(c -> !c.isToken())) {
+                return worth(ai, paidFor) / 3 >= cost + MARGIN; // what it buys is a turn, not the card: no Dark Confidant for that
+            }
             return worth(ai, paidFor) >= cost + MARGIN;
         } catch (final RuntimeException e) {
             return true; // a refinement only: the old behaviour is the fallback
         }
+    }
+
+    /** A permanent from the hand or the command zone that the AI can pay for with one or two more lands. */
+    private static boolean canWait(final Player ai, final SpellAbility paidFor) {
+        final Card host = paidFor.getHostCard();
+        return paidFor.isSpell() && host != null && host.isPermanent() && host.getCMC() <= ComputerUtilMana.getAvailableManaEstimate(ai, false) + 2;
     }
 
     /** A creature that is worth more than its mana: no plan may count on that mana. */

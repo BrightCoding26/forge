@@ -148,6 +148,8 @@ final class Discards {
         }
         final ApiType api = sa.getApi();
         if (api == ApiType.Destroy || api == ApiType.DealDamage || api == ApiType.DestroyAll || api == ApiType.DamageAll || api == ApiType.GainControl
+                || api == ApiType.SacrificeAll || api == ApiType.Sacrifice && !sa.getParamOrDefault("Defined", "").isEmpty()
+                || (api == ApiType.Pump || api == ApiType.PumpAll) && sa.isCurse()
                 || api == ApiType.ChangeZone && "Battlefield".equals(sa.getParam("Origin")) && "Exile".equals(sa.getParam("Destination"))) {
             return ai.getOpponents().getCreaturesInPlay().isEmpty() ? 50 : 80;
         }

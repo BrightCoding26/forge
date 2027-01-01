@@ -4,9 +4,13 @@ import forge.game.card.CardLists;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.combat.Combat;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseHandler;
@@ -28,6 +32,7 @@ import forge.game.zone.ZoneType;
 final class TurnPlan {
     /** {@link #leastGain} of an effect that is not worth a card: it waits whenever it would keep one in hand. */
     private static final int MINOR = -2;
+    private static final Pattern TOKEN_SIZE = Pattern.compile("_(\\d+)_\\d+");
 
     private TurnPlan() {
     }
@@ -72,7 +77,7 @@ final class TurnPlan {
             if (!sa.isActivatedAbility()) {
                 return false;
             }
-        } else if (!now.isMain() && !(now == PhaseType.COMBAT_DECLARE_BLOCKERS && onlyAddsPower(sa))) {
+        } else if (!now.isMain() && !(now == PhaseType.COMBAT_DECLARE_BLOCKERS && (onlyAddsPower(sa) || sa.isActivatedAbility() && !isInAFight(ai)))) {
             return false;
         }
         if (onlyAddsPower(sa) && now.isMain()) {
@@ -84,7 +89,7 @@ final class TurnPlan {
             return false;
         }
         final List<SpellAbility> waiting = new ArrayList<>();
-        for (final SpellAbility other : all) {
+        for (final SpellAbility other : now.isMain() ? all : fromHand(ai)) {
             if (isPermanentInHand(ai, other) && !turnedDown.contains(other.getHostCard().getId()) && !other.getHostCard().equals(sa.getHostCard())
                     && waiting.stream().noneMatch(w -> w.getHostCard().equals(other.getHostCard()))) {
                 other.setActivatingPlayer(ai);
@@ -92,12 +97,13 @@ final class TurnPlan {
             }
         }
         final int mana = Math.max(price, ComputerUtilMana.getAvailableManaEstimate(ai, true));
-        if (waiting.isEmpty() || !gains(ai, waiting, price, mana, least)) {
+        final int worth = worthInMana(ai, sa, price);
+        if (waiting.isEmpty() || !gains(ai, waiting, price, worth, mana, least)) {
             return false;
         }
         final List<SpellAbility> wanted = new ArrayList<>(waiting);
         waiting.removeIf(w -> now.isMain() && !ComputerUtilAbility.checkRestrictions(w, ai) || !ComputerUtilCost.canPayCost(w, ai, false));
-        if (waiting.isEmpty() || !gains(ai, waiting, price, mana, least)) {
+        if (waiting.isEmpty() || !gains(ai, waiting, price, worth, mana, least)) {
             note(ai, sa, "other colours: " + wanted);
             return false;
         }
@@ -182,14 +188,67 @@ final class TurnPlan {
         }
     }
 
-    private static boolean gains(final Player ai, final List<SpellAbility> waiting, final int price, final int mana, final int least) {
+    /** What is in hand or in the command zone. Not what may be cast now: in combat nothing may, so nothing was waited for. */
+    private static List<SpellAbility> fromHand(final Player ai) {
+        final List<SpellAbility> spells = new ArrayList<>();
+        for (final Card host : ai.getCardsIn(List.of(ZoneType.Hand, ZoneType.Command))) {
+            for (final SpellAbility sa : host.getSpellAbilities()) {
+                sa.setActivatingPlayer(ai);
+                spells.add(sa);
+            }
+        }
+        return spells;
+    }
+
+    private static boolean isInAFight(final Player ai) {
+        final Combat combat = ai.getGame().getCombat();
+        return combat != null && ai.getCreaturesInPlay().anyMatch(combat::isBlocked);
+    }
+
+    /**
+     * What an ability of a permanent does, in the mana that a card with that effect costs: it is there next turn too, and five
+     * mana for one counter or for a 1/1 token are not the better use of a turn than a creature for three.
+     */
+    private static int worthInMana(final Player ai, final SpellAbility sa, final int price) {
+        if (!sa.isActivatedAbility() || sa.getSubAbility() != null || sa.getApi() == null) {
+            return price;
+        }
+        final Card host = sa.getHostCard();
+        final int worth;
+        switch (sa.getApi()) {
+        case PutCounterAll:
+            worth = CardLists.getValidCards(ai.getCreaturesInPlay(), sa.getParamOrDefault("ValidCards", "Creature"), ai, host, sa).size();
+            break;
+        case PutCounter:
+            if (!"P1P1".equals(sa.getParam("CounterType"))) {
+                return price;
+            }
+            worth = AbilityUtils.calculateAmount(host, sa.getParamOrDefault("CounterNum", "1"), sa);
+            break;
+        case Draw:
+            worth = 2 * AbilityUtils.calculateAmount(host, sa.getParamOrDefault("NumCards", "1"), sa);
+            break;
+        case Token:
+            final Matcher size = TOKEN_SIZE.matcher(sa.getParamOrDefault("TokenScript", ""));
+            if (!size.find()) {
+                return price;
+            }
+            worth = Math.max(1, Integer.parseInt(size.group(1))) * AbilityUtils.calculateAmount(host, sa.getParamOrDefault("TokenAmount", "1"), sa);
+            break;
+        default:
+            return price;
+        }
+        return Math.max(1, Math.min(price, worth));
+    }
+
+    private static boolean gains(final Player ai, final List<SpellAbility> waiting, final int price, final int worth, final int mana, final int least) {
         final int without = mostMana(ai, waiting, mana);
         if (least == MINOR) {
             return without > mostMana(ai, waiting, mana - price);
         }
         // one more mana is no reason to keep a dragon in hand for two small creatures
         final boolean dearest = least == 1 && waiting.stream().noneMatch(w -> price(ai, w) > price);
-        return without > 0 && without - price - mostMana(ai, waiting, mana - price) >= (dearest ? 2 : least);
+        return without > 0 && without - worth - mostMana(ai, waiting, mana - price) >= (dearest ? 2 : least);
     }
 
     /** The most of this mana that a choice of these spells can use. */
@@ -300,7 +359,7 @@ final class TurnPlan {
                 break;
             case ChangeZone:
                 if ("Battlefield".equals(part.getParam("Destination")) && "Library".equals(part.getParam("Origin"))) {
-                    return -1; // lands or something for free
+                    return sa.isActivatedAbility() && host.isLand() && price(ai, sa) > 3 ? 0 : -1; // lands or something for free, but not Urza's Cave for The One Ring
                 }
                 combat |= "Battlefield".equals(part.getParam("Origin"));
                 break;
