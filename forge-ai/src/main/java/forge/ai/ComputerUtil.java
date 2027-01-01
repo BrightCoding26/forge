@@ -236,6 +236,10 @@ public class ComputerUtil {
             restrict += 40;
         }
 
+        if (tgt == null) {
+            return restrict + 30; // Glen Elendra's Answer: counters everything, without a target
+        }
+
         // TargetValidTargeting gets biggest bonus
         if (tgt.getSAValidTargeting() != null) {
             restrict += 35;

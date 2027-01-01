@@ -109,7 +109,7 @@ final class Stragglers {
                 held += c.isTapped() ? Trade.value(c) : 0;
             }
         }
-        if (held < 200) {
+        if (held < 130) {
             return no(AiPlayDecision.TargetingFailed);
         }
         sa.setXManaCostPaid(x);
