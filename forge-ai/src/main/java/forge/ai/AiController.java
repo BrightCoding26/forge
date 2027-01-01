@@ -2698,7 +2698,8 @@ public class AiController {
                     continue;
                 }
                 sa.setActivatingPlayer(player);
-                if (canPlaySa(sa) == AiPlayDecision.WillPlay) {
+                // whether the mana is there is not a question canPlaySa asks: The Scarab God was activated without a land untapped
+                if (canPlaySa(sa) == AiPlayDecision.WillPlay && (!fixesCastVetoes(player) || ComputerUtilCost.canPayCost(sa, player, false))) {
                     return sa;
                 }
             }

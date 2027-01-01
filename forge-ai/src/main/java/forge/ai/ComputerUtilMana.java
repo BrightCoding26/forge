@@ -773,6 +773,9 @@ public class ComputerUtilMana {
         runParams.put(AbilityKey.AbilityMana, saPayment);
         runParams.put(AbilityKey.Produced, produced);
         final List<Trigger> triggers = ai.getGame().getTriggerHandler().getActiveTrigger(TriggerType.TapsForMana, runParams);
+        if (AiController.fixesCastVetoes(ai) && !saPayment.getPayCosts().hasTapCost()) {
+            return Lists.newArrayList(); // Forsaken Monument adds nothing for an Eldrazi Spawn: it is sacrificed, not tapped for mana
+        }
         if (AiController.fixesCastVetoes(ai) && !triggers.stream().allMatch(Trigger::isStatic)) {
             // one that uses the stack (Runaway Growth, as it is written) makes its mana after the spell should have been paid for
             return triggers.stream().filter(Trigger::isStatic).collect(Collectors.toList());
