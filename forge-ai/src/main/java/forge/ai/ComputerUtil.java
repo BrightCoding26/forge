@@ -839,6 +839,10 @@ public class ComputerUtil {
         }
         ComputerUtilCard.sortByEvaluateCreature(typeList);
         Collections.reverse(typeList);
+        if (AiController.fixesCastVetoes(ai) && ai.getGame().getPhaseHandler().isPlayerTurn(ai)) {
+            // those that came into play this turn, or can't attack at all, are free for it
+            typeList.sort(Comparator.comparing((Card c) -> CombatUtil.canAttack(c)));
+        }
 
         final CardCollection tapList = new CardCollection();
 

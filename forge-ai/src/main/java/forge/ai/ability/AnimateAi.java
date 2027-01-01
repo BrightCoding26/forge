@@ -501,6 +501,9 @@ public class AnimateAi extends SpellAbilityAi {
                         && !hasBackingTrick(aiPlayer, sa)) {
                     return new AiAbilityDecision(0, AiPlayDecision.DoesntImpactCombat);
                 }
+                if (sa.isCrew() && ph.isPlayerTurn(aiPlayer) && AiController.fixesCastVetoes(aiPlayer) && crewAttacksBetter(aiPlayer, sa, animatedCopy)) {
+                    return new AiAbilityDecision(0, AiPlayDecision.DoesntImpactCombat);
+                }
                 if (ph.getPlayerTurn().isOpponentOf(aiPlayer)
                         && !ComputerUtilCard.doesSpecifiedCreatureBlock(aiPlayer, animatedCopy)) {
                     return new AiAbilityDecision(0, AiPlayDecision.DoesntImpactCombat);
@@ -522,6 +525,34 @@ public class AnimateAi extends SpellAbilityAi {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    /** The creatures it would tap to crew were going to attack, and for no less than the Vehicle. */
+    private static boolean crewAttacksBetter(final Player ai, final SpellAbility sa, final Card vehicle) {
+        final forge.game.cost.CostTapType cost = sa.getPayCosts().getCostPartByType(forge.game.cost.CostTapType.class);
+        if (cost == null || !cost.getType().contains("+withTotalPowerGE") || vehicle.getTriggers().anyMatch(t -> t.getMode() == forge.game.trigger.TriggerType.Attacks
+                || t.getMode() == forge.game.trigger.TriggerType.DamageDone)) {
+            return false;
+        }
+        final String[] type = cost.getType().split("\\+withTotalPowerGE");
+        final CardCollection crew = ComputerUtil.chooseTapTypeAccumulatePower(ai, type[0], sa, !cost.canTapSource, Integer.parseInt(type[1]), new CardCollection());
+        if (crew == null) {
+            return false;
+        }
+        int power = 0;
+        int worth = 0;
+        for (final Card c : crew) {
+            if (forge.game.combat.CombatUtil.canAttack(c) && ComputerUtilCard.doesCreatureAttackAI(ai, c)) {
+                power += c.getNetCombatDamage();
+                worth += ComputerUtilCard.evaluateCreature(c);
+            }
+        }
+        final boolean stays = power > 0 && power >= vehicle.getNetCombatDamage()
+                && (worth >= ComputerUtilCard.evaluateCreature(vehicle) || ai.getOpponents().getCreaturesInPlay().isEmpty());
+        if (AiController.DEBUG_CAST_AI) {
+            System.out.println("CastAiDebug: crew of " + vehicle.getName() + ": " + crew + (stays ? " attacks itself" : " taps for it"));
+        }
+        return stays;
     }
 
     private static boolean hasDifferentCardType(final Card current, final Card projected) {
