@@ -46,7 +46,7 @@ public final class LooseEnds {
         if (isPlainCantrip(sa)) {
             return spareMoment(ai, sa) ? yes() : no(AiPlayDecision.AnotherTime);
         }
-        if (sa.getApi() == ApiType.Destroy && sa.getParamOrDefault("ValidTgts", "").equals("Artifact,Land")) {
+        if (sa.getApi() == ApiType.Destroy && sa.getParamOrDefault("ValidTgts", "").matches("Artifact,Land|Artifact\\.cmcLE\\d")) {
             return artifactOrLand(ai, sa);
         }
         if (sa.getApi() == ApiType.DamageAll && sa.getHostCard().hasKeyword(Keyword.CASCADE)) {

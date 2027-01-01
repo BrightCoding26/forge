@@ -315,7 +315,7 @@ public final class OddJobs {
         sa.resetTargets();
         final int room = ai.getMaxHandSize() - ai.getCardsIn(ZoneType.Hand).size() + 1;
         final Card c = best(CardLists.filter(LooseEnds.mine(ai, sa), m -> !m.isCommander()), m -> 75 * Math.min(room, m.getCMC()) - 2 * Trade.value(m));
-        return c != null && c.getCMC() >= 2 && 75 * Math.min(room, c.getCMC()) - 2 * Trade.value(c) > -70 && LooseEnds.spareMoment(ai, sa) && LooseEnds.aim(sa, c)
+        return c != null && c.getCMC() >= 2 && 75 * Math.min(room, c.getCMC()) - 2 * Trade.value(c) > -110 && LooseEnds.spareMoment(ai, sa) && LooseEnds.aim(sa, c)
                 ? yes() : no(AiPlayDecision.TargetingFailed);
     }
 

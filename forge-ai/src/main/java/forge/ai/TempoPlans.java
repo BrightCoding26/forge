@@ -35,7 +35,8 @@ public final class TempoPlans {
         if (silences(sa)) {
             return silence(ai, sa);
         }
-        if (sa.getApi() == ApiType.Pump && "Double".equals(sa.getParam("NumAtt")) && sa.usesTargeting()) {
+        if (sa.getApi() == ApiType.Pump && "Double".equals(sa.getParam("NumAtt")) && sa.usesTargeting()
+                && (sa.getSubAbility() == null || sa.getSubAbility().getApi() != ApiType.Fight)) { // Dragonclaw Strike is removal
             return doublePower(ai, sa);
         }
         if (isTeamCantrip(sa)) {

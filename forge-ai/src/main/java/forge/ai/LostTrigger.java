@@ -92,7 +92,7 @@ public final class LostTrigger {
                 continue;
             }
             sa.setActivatingPlayer(ai);
-            if (sa.getTargetRestrictions().hasCandidates(sa)) {
+            if (!sa.getTargetRestrictions().getZone().contains(ZoneType.Stack) && sa.getTargetRestrictions().hasCandidates(sa)) {
                 continue; // LegalityGuard found only the AI's own permanents to hurt, or this one is fine
             }
             return goodWithoutIt(card, t) || (!LegalityGuard.isHostile(sa) && manaToSpare(ai, cast, card));
