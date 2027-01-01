@@ -39,6 +39,9 @@ public final class LostTrigger {
         if (card.getName().equals("Lost in the Maze")) {
             return TempoPlans.mazeX(ai, cast) > 0; // X is not known yet when the trigger is asked about
         }
+        if (keepsForACreature(ai, card, refused)) {
+            return false;
+        }
         if (OddJobs.goodFirstChapter(ai, card) || OddJobs.sweepIsFine(ai, card, refused)) {
             return !canWait(ai, card);
         }
@@ -95,9 +98,18 @@ public final class LostTrigger {
             if (!sa.getTargetRestrictions().getZone().contains(ZoneType.Stack) && sa.getTargetRestrictions().hasCandidates(sa)) {
                 continue; // LegalityGuard found only the AI's own permanents to hurt, or this one is fine
             }
-            return goodWithoutIt(card, t) || (!LegalityGuard.isHostile(sa) && manaToSpare(ai, cast, card));
+            return !keepsForACreature(ai, card, sa) && (goodWithoutIt(card, t) || (!LegalityGuard.isHostile(sa) && manaToSpare(ai, cast, card)));
         }
         return false;
+    }
+
+    /**
+     * Airbender Ascension on the second turn, before the opponent has a creature: the removal is most of such a card, and it has
+     * no body to attack with. It waits until there are three lands more than it costs; by then something has turned up.
+     */
+    private static boolean keepsForACreature(final Player ai, final Card card, final SpellAbility sa) {
+        return !card.isCreature() && !card.isPlaneswalker() && !card.isAura() && sa.usesTargeting()
+                && (sa.getApi() == ApiType.Airbend || takesSomethingAway(sa)) && ai.getLandsInPlay().size() < card.getCMC() + 3;
     }
 
     /**
