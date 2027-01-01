@@ -50,7 +50,9 @@ public final class AbilityPlans {
         switch (sa.getApi()) {
         case Effect:
             return fromHand && sa.usesTargeting() && exilesItselfFromHand(sa) ? landForNow(ai, sa) : letsAllThrough(sa) ? allThrough(ai, sa)
-                    : slipsPastByTapping(sa) ? slipPast(ai, sa) : null;
+                    : slipsPastByTapping(sa) ? slipPast(ai, sa) : helpsAnAttack(sa) ? beforeAnAttack(ai) : null;
+        case DelayedTrigger:
+            return onlyManaOrTap(sa) && "SpellCast".equals(sa.getParam("Mode")) && sa.hasParam("ThisTurn") && makesItUncounterable(sa) ? beforeABigSpell(ai, sa) : null;
         case Token:
             if (!fromHand && onlyManaOrTap(sa) && sa.getParamOrDefault("IsPresent", "").contains("+attacking")) {
                 return quiet(ai) && ai.getGame().getPhaseHandler().inCombat() ? yes() : no(AiPlayDecision.AnotherTime); // Goro-Goro: only while it attacks
@@ -473,6 +475,40 @@ public final class AbilityPlans {
         }
         sa.setXManaCostPaid(most);
         return yes();
+    }
+
+    /** Dalkovan Encampment: "whenever you attack this turn, create two Warriors that are tapped and attacking". */
+    private static boolean helpsAnAttack(final SpellAbility sa) {
+        final String trigger = sa.hasParam("Triggers") ? sa.getSVar(sa.getParam("Triggers")) : "";
+        return onlyManaOrTap(sa) && trigger.contains("Mode$ AttackersDeclared") && trigger.contains("AttackingPlayer$ You");
+    }
+
+    private static AiAbilityDecision beforeAnAttack(final Player ai) {
+        return quiet(ai) && ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai)
+                && ai.getCreaturesInPlay().anyMatch(c -> c.isUntapped() && ComputerUtilCard.doesCreatureAttackAI(ai, c)) ? yes() : no(AiPlayDecision.AnotherTime);
+    }
+
+    /** Mistrise Village: "the next spell you cast this turn can't be countered". */
+    private static boolean makesItUncounterable(final SpellAbility sa) {
+        final String then = sa.getSVar(sa.getParamOrDefault("Execute", ""));
+        final int at = then.indexOf("ReplacementEffects$ ");
+        return at >= 0 && sa.getSVar(then.substring(at + 20).split(" ")[0]).startsWith("Event$ Counter");
+    }
+
+    /** With a big spell to cast next, and an opponent who has blue mana and a card left to counter it with. */
+    private static AiAbilityDecision beforeABigSpell(final Player ai, final SpellAbility sa) {
+        if (!quiet(ai) || !ownMain(ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        boolean couldCounter = false;
+        for (final Player opponent : ai.getOpponents()) {
+            final CardCollection open = CardLists.filter(opponent.getLandsInPlay(), Card::isUntapped);
+            couldCounter |= open.size() >= 2 && !opponent.getCardsIn(ZoneType.Hand).isEmpty()
+                    && open.anyMatch(land -> land.getManaAbilities().anyMatch(m -> m.canProduce("U")));
+        }
+        final int left = ComputerUtilMana.getAvailableManaEstimate(ai, true) - sa.getPayCosts().getTotalMana().getCMC() - 1;
+        return couldCounter && ai.getCardsIn(ZoneType.Hand).anyMatch(c -> !c.isLand() && c.getCMC() >= 4 && c.getCMC() <= left && c.getFirstSpellAbility() != null
+                && ComputerUtilCost.canPayCost(c.getFirstSpellAbility(), ai, false)) ? yes() : no(AiPlayDecision.AnotherTime);
     }
 
     private static boolean slipsPastByTapping(final SpellAbility sa) {

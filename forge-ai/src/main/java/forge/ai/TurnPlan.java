@@ -133,7 +133,9 @@ final class TurnPlan {
         if (cost == null || cost.getTotalMana() == null || cost.hasNoManaCost()) {
             return 0;
         }
-        return ComputerUtilMana.calculateManaCost(cost, sa, ai, true, 0, false).getConvertedManaCost();
+        // a land that taps for its ability makes no mana this turn
+        return ComputerUtilMana.calculateManaCost(cost, sa, ai, true, 0, false).getConvertedManaCost()
+                + (sa.isActivatedAbility() && cost.hasTapCost() && sa.getHostCard().isLand() && !sa.getHostCard().isTapped() ? 1 : 0);
     }
 
     /** A permanent, or a sorcery that makes one or brings one back: Zombify for Gray Merchant waited behind Rogue's Passage. */
@@ -243,6 +245,9 @@ final class TurnPlan {
         }
         for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
             final ApiType api = part.getApi();
+            if (api == ApiType.Effect && !part.hasParam("Duration")) {
+                continue;
+            }
             if (api != ApiType.Tap && api != ApiType.GainLife && api != ApiType.Pump && api != ApiType.PumpAll && api != ApiType.ChooseColor
                     && api != ApiType.Scry && api != ApiType.Surveil && api != ApiType.Debuff && api != ApiType.Cleanup || "Permanent".equals(part.getParam("Duration"))) {
                 return false;
