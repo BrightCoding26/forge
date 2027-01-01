@@ -130,8 +130,14 @@ public final class LostTrigger {
 
     /** The ability does nothing, or nothing bad, when it is made to happen now. */
     private static boolean harmless(final Player ai, final SpellAbility sa) {
-        if (sa.isKeyword(Keyword.EXPLOIT)) {
-            return true; // "you may sacrifice a creature"
+        if (sa.isKeyword(Keyword.EXPLOIT) || sa.isKeyword(Keyword.BACKUP)) {
+            return true; // "you may sacrifice a creature"; a backup counter goes on the creature itself when nobody else is there
+        }
+        if (sa.getApi() == ApiType.Dig && !sa.usesTargeting() && sa.getParamOrDefault("Defined", "You").equals("You")) {
+            return restIsHarmless(ai, sa); // Gilgamesh looks at six cards for Equipment, and nothing is there to attach yet
+        }
+        if (hitsOnlyOpponents(sa)) {
+            return restIsHarmless(ai, sa); // Massacre Wurm against an empty board
         }
         if (sa.getApi() == ApiType.ChangeZone && !sa.usesTargeting() && "Library".equals(sa.getParam("Origin"))
                 && sa.getParamOrDefault("Defined", "You").equals("You") && !sa.hasParam("DefinedPlayer")) {
@@ -172,7 +178,29 @@ public final class LostTrigger {
         }
         sa.resetTargets();
         return SpellApiToAi.Converter.get(rest).chkDrawbackWithSubs(ai, rest).willingToPlay()
-                || (rest.usesTargeting() && rest.getMinTargets() == 0 && restIsHarmless(ai, rest));
+                || (rest.usesTargeting() && rest.getMinTargets() == 0 && restIsHarmless(ai, rest))
+                || (followsUp(rest) && restIsHarmless(ai, rest));
+    }
+
+    /** It is only about what the part before it chose or moved, and that is nothing yet: "return the exiled card", "attach one of them". */
+    private static boolean followsUp(final SpellAbility rest) {
+        return rest.getApi() == ApiType.Cleanup
+                || rest.getApi() == ApiType.Attach && rest.getParamOrDefault("Object", "").matches("ParentTarget|Targeted|Remembered.*")
+                || (rest.getApi() == ApiType.DelayedTrigger || rest.getApi() == ApiType.ImmediateTrigger || rest.getApi() == ApiType.Effect)
+                && (rest.getParamOrDefault("RememberObjects", "").matches("(Remembered|Targeted|ParentTarget).*")
+                || rest.getParamOrDefault("ConditionDefined", "").startsWith("Remembered"));
+    }
+
+    private static boolean hitsOnlyOpponents(final SpellAbility sa) {
+        if (sa.usesTargeting()) {
+            return false;
+        }
+        final String whom = sa.getParamOrDefault("ValidCards", "");
+        if (sa.getApi() == ApiType.PumpAll || sa.getApi() == ApiType.DamageAll || sa.getApi() == ApiType.DestroyAll || sa.getApi() == ApiType.TapAll) {
+            return whom.matches(".*(OppCtrl|YouDontCtrl).*") && !whom.contains("YouCtrl") && !whom.contains(",");
+        }
+        return (sa.getApi() == ApiType.LoseLife || sa.getApi() == ApiType.Discard || sa.getApi() == ApiType.Mill || sa.getApi() == ApiType.Sacrifice)
+                && sa.getParamOrDefault("Defined", "").matches("(Player\\.)?Opponent");
     }
 
     private static boolean helpsItsTarget(final SpellAbility sa) {
@@ -181,6 +209,9 @@ public final class LostTrigger {
         }
         if (sa.getApi() == ApiType.Pump) {
             return !sa.getParamOrDefault("NumAtt", "").startsWith("-") && !sa.getParamOrDefault("NumDef", "").startsWith("-");
+        }
+        if (sa.getApi() == ApiType.Animate) {
+            return (sa.hasParam("Triggers") || sa.hasParam("Keywords")) && !sa.hasParam("RemoveAllAbilities") && !sa.hasParam("Power");
         }
         return (sa.getApi() == ApiType.PutCounter || sa.getApi() == ApiType.MultiplyCounter)
                 && "P1P1".equals(sa.getParam("CounterType"));

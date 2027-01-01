@@ -373,6 +373,16 @@ public class DrawAi extends SpellAbilityAi {
         return true;
     }
 
+    /** Sea Gate Restoration: "you have no maximum hand size for the rest of the game". */
+    private static boolean liftsHandSize(final SpellAbility sa) {
+        for (SpellAbility part = sa.getSubAbility(); part != null; part = part.getSubAbility()) {
+            if (part.getApi() == ApiType.Effect && part.hasParam("StaticAbilities") && part.getSVar(part.getParam("StaticAbilities")).contains("SetMaxHandSize$ Unlimited")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean targetAI(final Player ai, final SpellAbility sa, final boolean mandatory) {
         final Card source = sa.getHostCard();
         final Game game = ai.getGame();
@@ -385,7 +395,7 @@ public class DrawAi extends SpellAbilityAi {
 
         int computerHandSize = ai.getCardsIn(ZoneType.Hand).size();
         final int computerLibrarySize = ai.getCardsIn(ZoneType.Library).size();
-        final int computerMaxHandSize = ai.getMaxHandSize();
+        final int computerMaxHandSize = liftsHandSize(sa) && AiController.fixesCastVetoes(ai) ? Integer.MAX_VALUE / 2 : ai.getMaxHandSize();
 
         final SpellAbility root = sa.getRootAbility();
 

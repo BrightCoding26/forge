@@ -1,12 +1,15 @@
 package forge.ai;
 
+import forge.game.card.CardLists;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
+import forge.ai.ability.AnimateAi;
 import forge.ai.ability.ProtectAi;
+import forge.ai.ability.Threatened;
 import forge.game.GameObject;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
@@ -40,7 +43,15 @@ final class Rescue {
     }
 
     static AiAbilityDecision judge(final Player ai, final SpellAbility sa) {
-        if (sa.isPwAbility() || !shields(sa)) {
+        if (sa.isPwAbility()) {
+            return null;
+        }
+        for (SpellAbility part = sa.getSubAbility(); part != null; part = part.getSubAbility()) {
+            if (part.getApi() == ApiType.Animate && AnimateAi.onlyGrantsReturnWhenDies(part)) {
+                return comesBack(ai, sa, part); // Malakir Rebirth, Supernatural Stamina
+            }
+        }
+        if (!shields(sa)) {
             return null;
         }
         if (ai.getGame().getStack().isEmpty()) {
@@ -73,6 +84,20 @@ final class Rescue {
             }
         }
         return sa.isSpell() && sa.getHostCard().isPermanent() && entersInTime(ai, sa, top, lost) ? TaughtCards.yes() : null;
+    }
+
+    /** A creature that the stack or this fight kills is given the way back. */
+    private static AiAbilityDecision comesBack(final Player ai, final SpellAbility sa, final SpellAbility part) {
+        final SpellAbility aimed = part.usesTargeting() ? part : aimOf(part);
+        if (aimed == null || costsTooMuch(ai, sa)) {
+            return null;
+        }
+        for (final Card c : Threatened.among(ai, sa, CardLists.getTargetableCards(ai.getCreaturesInPlay(), aimed))) {
+            if (!c.isToken() && Trade.value(c) >= WORTH_A_CARD && aimAt(sa, aimed, c)) {
+                return TaughtCards.yes();
+            }
+        }
+        return sa == aimed ? null : TaughtCards.no(AiPlayDecision.AnotherTime);
     }
 
     /** Starlit Mantle, Guardian of Faith: the permanent comes down first, and then its entering ability, both before the spell it answers. */

@@ -1,5 +1,7 @@
 package forge.ai.ability;
 
+import forge.ai.AiController;
+import forge.ai.ComputerUtilMana;
 import forge.ai.AiAbilityDecision;
 import forge.ai.AiPlayDecision;
 import forge.ai.ComputerUtilCard;
@@ -105,6 +107,9 @@ public class CloneAi extends SpellAbilityAi {
                 CardCollectionView choices = CardLists.getValidCards(host.getGame().getCardsIn(choiceZone),
                         sa.getParam("Choices"), host.getController(), host, sa);
 
+                if (choices.isEmpty() && !mandatory && AiController.fixesCastVetoes(aiPlayer)) {
+                    choices = withinMana(aiPlayer, sa, choiceZone);
+                }
                 chance = !choices.isEmpty();
                 if (chance && copyIsNoCreature(sa) && !mandatory) {
                     boolean worth = false;
@@ -131,6 +136,19 @@ public class CloneAi extends SpellAbilityAi {
         }
 
         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    /** Mockingbird: "a creature with mana value less than or equal to the amount of mana spent", and nothing has been spent when the AI asks. */
+    private static CardCollectionView withinMana(final Player ai, final SpellAbility sa, final ZoneType zone) {
+        final Card host = sa.getHostCard();
+        final String choices = sa.getParam("Choices");
+        final int at = choices.indexOf("+cmcLE");
+        if (at < 0 || choices.contains(",") || !sa.getSVar(choices.substring(at + 6)).equals("Count$CastTotalManaSpent")) {
+            return CardCollection.EMPTY;
+        }
+        final int mana = ComputerUtilMana.getAvailableManaEstimate(ai);
+        return CardLists.filter(CardLists.getValidCards(host.getGame().getCardsIn(zone), choices.substring(0, at), host.getController(), host, sa),
+                c -> c.getCMC() <= mana && !ownLegend(ai, c));
     }
 
     /**

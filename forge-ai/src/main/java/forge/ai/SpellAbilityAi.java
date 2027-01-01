@@ -238,7 +238,7 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
     public final AiAbilityDecision doTriggerNoCostWithSubs(final Player aiPlayer, final SpellAbility sa, final boolean mandatory) {
         if (AiController.fixesCastVetoes(aiPlayer)) {
             markHarm(sa);
-            if (Rescue.aimTrigger(aiPlayer, sa)) {
+            if (Rescue.aimTrigger(aiPlayer, sa) || SpellPlans.aimReplay(aiPlayer, sa)) {
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
             }
         }

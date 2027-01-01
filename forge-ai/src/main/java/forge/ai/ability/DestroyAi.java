@@ -290,7 +290,7 @@ public class DestroyAi extends SpellAbilityAi {
                     choice = ComputerUtilCard.getBestRemovalTargetAI(ai, list);
                 }
                 //option to hold removal instead only applies for single targeted removal
-                if (!sa.isTrigger() && sa.getMaxTargets() == 1) {
+                if (!sa.isTrigger() && sa.getMaxTargets() == 1 && !(choice != null && !choice.isCreature() && replacesItself(ai, sa))) {
                     if (choice == null || !ComputerUtilCard.useRemovalNow(sa, choice, 0, ZoneType.Graveyard)) {
                         return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
                     }
@@ -348,6 +348,13 @@ public class DestroyAi extends SpellAbilityAi {
             }
         }
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /** Price of Freedom: "destroy target artifact or land. Draw a card." Nothing is lost by using it now. */
+    private static boolean replacesItself(final Player ai, final SpellAbility sa) {
+        final SpellAbility draw = sa.findSubAbilityByType(ApiType.Draw);
+        return draw != null && !draw.usesTargeting() && draw.getParamOrDefault("Defined", "You").equals("You")
+                && !sa.getParamOrDefault("ValidTgts", "").contains("Creature") && AiController.fixesCastVetoes(ai);
     }
 
     private boolean shouldApplyLandRemovalLogic(SpellAbility sa, String logic) {

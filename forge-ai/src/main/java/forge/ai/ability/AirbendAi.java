@@ -61,9 +61,25 @@ public class AirbendAi extends SpellAbilityAi {
         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
 
+    /** Aang, Airbending Master: what happens on entering happens now, whatever the phase. Without an opposing creature the least of its own. */
+    private static boolean aimTrigger(final Player ai, final SpellAbility sa, final boolean mandatory) {
+        final CardCollection theirs = CardLists.getTargetableCards(ai.getOpponents().getCreaturesInPlay(), sa);
+        final Card chosen = !theirs.isEmpty() ? ComputerUtilCard.getBestCreatureAI(theirs)
+                : mandatory ? ComputerUtilCard.getWorstCreatureAI(CardLists.getTargetableCards(ai.getCreaturesInPlay(), sa)) : null;
+        if (chosen == null) {
+            return false;
+        }
+        sa.resetTargets();
+        sa.getTargets().add(chosen);
+        return true;
+    }
+
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player aiPlayer, SpellAbility sa, boolean mandatory) {
         AiAbilityDecision decision = canPlay(aiPlayer, sa);
+        if (!decision.willingToPlay() && sa.usesTargeting() && AiController.fixesCastVetoes(aiPlayer) && aimTrigger(aiPlayer, sa, mandatory)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
         if (decision.willingToPlay() || mandatory) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }

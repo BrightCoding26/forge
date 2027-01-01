@@ -618,9 +618,14 @@ public class AiController {
             }
             if (fixesCastVetoes(c.getController()) && c.isInZone(ZoneType.Hand) && c.hasAlternateState() && !c.isForetold()) {
                 // Hypnotic Sprite, Runescale Stormbrood, Jwari Disruption: the counterspell is on the other face
-                for (final SpellAbility sa : c.getSpellAbilities()) {
-                    if (sa.isSpell() && sa.getApi() == ApiType.Counter && !spellAbility.contains(sa)) {
-                        spellAbility.add(sa);
+                for (final CardStateName face : List.of(CardStateName.Secondary, CardStateName.Backside)) {
+                    if (!c.hasState(face) || face == CardStateName.Backside && !c.isModal()) {
+                        continue;
+                    }
+                    for (final SpellAbility sa : c.getState(face).getNonManaAbilities()) {
+                        if (sa.isSpell() && sa.getApi() == ApiType.Counter) {
+                            spellAbility.add(sa);
+                        }
                     }
                 }
             }

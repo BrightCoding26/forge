@@ -60,6 +60,12 @@ public final class SpellPlans {
                 && "Targeted".equals(sa.getSubAbility().getParam("Defined")) && sa.getSubAbility().getParamOrDefault("DefinedDamagers", "").startsWith("Valid ")) {
             return allStrikeOne(ai, sa);
         }
+        if (returnsByX(sa)) {
+            return returnByX(ai, sa);
+        }
+        if (isFreeCard(ai, sa)) {
+            return ownMain(ai) && quiet(ai) ? yes() : no(AiPlayDecision.AnotherTime);
+        }
         final Integer gain = sweepGain(ai, sa);
         if (gain != null) {
             return !ownMain(ai) || !quiet(ai) ? no(AiPlayDecision.AnotherTime)
@@ -80,6 +86,8 @@ public final class SpellPlans {
             return spinningWheelKick(ai, sa);
         case "Friendly Rivalry":
             return friendlyRivalry(ai, sa);
+        case "How to Start a Riot":
+            return howToStartARiot(ai, sa);
         case "Random Encounter":
             return randomEncounter(ai);
         case "Commandeer":
@@ -661,6 +669,127 @@ public final class SpellPlans {
         }
         part.resetTargets();
         return null;
+    }
+
+    /** Thor, Rooting Moloch, Scholar of Combustion: "exile target card from your graveyard. You may play it until the end of your next turn." */
+    static boolean aimReplay(final Player ai, final SpellAbility sa) {
+        if (!sa.isTrigger() || sa.getApi() != ApiType.ChangeZone || !sa.usesTargeting() || !"Graveyard".equals(sa.getParam("Origin"))
+                || !"Exile".equals(sa.getParam("Destination")) || !playsItLater(sa)) {
+            return false;
+        }
+        final int lands = ai.getLandsInPlay().size();
+        final int most = sa.findSubAbilityByType(ApiType.Play) != null ? Integer.MAX_VALUE : lands + 1;
+        final CardCollection valid = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.getOwner().equals(ai) && !c.isLand());
+        Card chosen = castableAgain(ai, sa, c -> valid.contains(c), most);
+        if (chosen == null) {
+            chosen = valid.stream().filter(c -> c.getCMC() <= most).max(Comparator.comparingInt((Card c) -> c.getCMC()).thenComparingInt(c -> -c.getId())).orElse(null);
+        }
+        if (chosen == null) {
+            return false;
+        }
+        sa.resetTargets();
+        sa.getTargets().add(chosen);
+        return true;
+    }
+
+    private static boolean playsItLater(final SpellAbility sa) {
+        for (SpellAbility part = sa.getSubAbility(); part != null; part = part.getSubAbility()) {
+            if (part.getApi() == ApiType.Play) {
+                return true;
+            }
+            if (part.getApi() == ApiType.Effect && part.hasParam("StaticAbilities")) {
+                for (final String name : part.getParam("StaticAbilities").split(",")) {
+                    if (part.getSVar(name.trim()).contains("MayPlay$ True")) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Agadeem's Awakening, Dance of the Manse, Postmortem Lunge: the largest X first, then what it brings back, then no more mana than that takes. */
+    private static boolean returnsByX(final SpellAbility sa) {
+        return sa.getApi() == ApiType.ChangeZone && sa.usesTargeting() && sa.costHasManaX() && "Graveyard".equals(sa.getParam("Origin"))
+                && "Battlefield".equals(sa.getParam("Destination")) && sa.getParamOrDefault("ValidTgts", "").matches(".*cmc(LE|EQ)X.*") && "Count$xPaid".equals(sa.getSVar("X"));
+    }
+
+    private static AiAbilityDecision returnByX(final Player ai, final SpellAbility sa) {
+        final boolean attacks = sa.getSubAbility() != null && sa.getSubAbility().getParamOrDefault("Keywords", "").contains("Haste");
+        if (!quiet(ai) || !ai.getGame().getPhaseHandler().is(attacks ? PhaseType.MAIN1 : PhaseType.MAIN2, ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final int most = ComputerUtilCost.setMaxXValue(sa, ai, false);
+        final boolean exact = sa.getParam("ValidTgts").contains("cmcEQX");
+        final boolean byNumber = "X".equals(sa.getParam("TargetMax"));
+        int bestX = 0;
+        int best = 0;
+        for (int x = 1; x <= most; x++) {
+            final int worth = aimByX(ai, sa, x);
+            if (worth > best && (exact || byNumber || worth > best + 20)) {
+                best = worth;
+                bestX = x;
+            }
+        }
+        // a creature for good is worth its card from about a 3/3 on; one that is exiled at the end of the turn has to hit hard
+        if (bestX == 0 || best < (attacks ? 200 : 170)) {
+            sa.resetTargets();
+            return no(AiPlayDecision.MissingNeededCards);
+        }
+        aimByX(ai, sa, bestX);
+        return yes();
+    }
+
+    private static int aimByX(final Player ai, final SpellAbility sa, final int x) {
+        sa.setXManaCostPaid(x);
+        sa.resetTargets();
+        final CardCollection options = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.getOwner().equals(ai) && !ComputerUtilCard.wouldDieToStaticPT(c));
+        options.sort(Comparator.comparingInt((Card c) -> -value(c)).thenComparingInt(Card::getId));
+        int worth = 0;
+        for (final Card c : options) {
+            if (sa.canAddMoreTarget() && sa.canTarget(c)) {
+                sa.getTargets().add(c);
+                worth += value(c);
+            }
+        }
+        return worth;
+    }
+
+    /** Manamorphose: it gives back the mana that it costs and a card with it. */
+    private static boolean isFreeCard(final Player ai, final SpellAbility sa) {
+        return sa.getApi() == ApiType.Mana && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.Draw && !sa.costHasManaX()
+                && !sa.getSubAbility().usesTargeting() && sa.getPayCosts().getTotalMana() != null
+                && AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("Amount", "1"), sa) * producedEach(sa) >= sa.getPayCosts().getTotalMana().getCMC();
+    }
+
+    private static int producedEach(final SpellAbility sa) {
+        final String produced = sa.getParamOrDefault("Produced", "");
+        return produced.startsWith("Combo") || produced.equals("Any") ? 1 : produced.split(" ").length;
+    }
+
+    /** How to Start a Riot: once the attackers are declared, menace for the best of them and +2/+0 for all. */
+    private static AiAbilityDecision howToStartARiot(final Player ai, final SpellAbility sa) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final SpellAbility all = sa.getSubAbility();
+        if (!ph.is(PhaseType.COMBAT_DECLARE_ATTACKERS, ai) || !quiet(ai) || all == null || ph.getCombat() == null) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final CardCollection attackers = CardLists.filter(ph.getCombat().getAttackers(), c -> c.getController().equals(ai));
+        final Player opp = ai.getWeakestOpponent();
+        final int open = attackers.size() - CardLists.count(opp.getCreaturesInPlay(), c -> !c.isTapped());
+        final int power = attackers.stream().mapToInt(c -> c.getNetPower() + 2).sum();
+        if (attackers.size() < 3 && (power < opp.getLife() || open < 1)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        all.resetTargets();
+        final Card best = ComputerUtilCard.getBestCreatureAI(CardLists.filter(attackers, c -> sa.canTarget(c) && !c.hasKeyword(Keyword.MENACE)));
+        if (best == null || !all.canTarget(ai)) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(best);
+        all.getTargets().add(ai);
+        return yes();
     }
 
     // -- attacks -----------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 package forge.ai;
 
+import forge.ai.simulation.LegalityGuard;
+import forge.game.card.CardUtil;
 import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
 import forge.game.phase.PhaseHandler;
@@ -57,10 +59,22 @@ final class Trade {
             final Card ammo = flung(ai, sa);
             return ammo != null && candidates.contains(ammo) ? ammo : null;
         }
+        final int most = Math.max(SMALL, sa.usesTargeting() && LegalityGuard.isHostile(sa) ? bestTarget(ai, sa) - 60 : 0);
         final CardCollection small = CardLists.filter(candidates, c -> !c.isLand() && !c.isCommander() && c != sa.getHostCard()
-                && (value(c) <= SMALL || comesBack(c)));
+                && (value(c) <= most || comesBack(c)));
         return small.stream().min(Comparator.comparingInt((Card c) -> comesBack(c) ? 0 : value(c))
                 .thenComparingInt(Card::getId)).orElse(null);
+    }
+
+    /** What the best permanent is worth that this spell takes from the opponent: the one it is aimed at, or may be. */
+    private static int bestTarget(final Player ai, final SpellAbility sa) {
+        int best = 0;
+        for (final Card c : sa.getTargets().isEmpty() ? CardUtil.getValidCardsToTarget(sa) : sa.getTargets().getTargetCards()) {
+            if (c.getController().isOpponentOf(ai)) {
+                best = Math.max(best, value(c));
+            }
+        }
+        return best;
     }
 
     /**
