@@ -10,7 +10,6 @@ import forge.game.cost.Cost;
 import forge.game.trigger.TriggerType;
 import forge.game.cost.CostTap;
 import forge.game.cost.CostPartMana;
-import forge.game.spellability.Spell;
 import forge.game.card.CardUtil;
 import forge.ai.ability.Threatened;
 import forge.game.cost.CostDiscard;
@@ -496,25 +495,8 @@ public final class TaughtCards {
         if (!ownMain(ai) || !ai.getGame().getStack().isEmpty()) {
             return no(AiPlayDecision.AnotherTime);
         }
-        sa.resetTargets();
-        final CardCollection options = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.getOwner().equals(ai)
-                && (c.isInstant() || c.isSorcery()) && c.getCMC() >= 2 && !c.getName().equals(sa.getHostCard().getName()));
-        CardLists.sortByCmcDesc(options);
-        final AiController brains = ((PlayerControllerAi) ai.getController()).getAi();
-        for (final Card c : options) {
-            for (final SpellAbility spell : ComputerUtilAbility.getSpellAbilities(new CardCollection(c), ai)) {
-                if (!(spell instanceof Spell) || spell.getApi() == ApiType.Counter || replays(spell)) {
-                    continue;
-                }
-                final Spell test = (Spell) spell.copy();
-                test.setActivatingPlayer(ai);
-                if (brains.canPlayFromEffectAI(test, false, true) == AiPlayDecision.WillPlay) {
-                    sa.getTargets().add(c);
-                    return yes();
-                }
-            }
-        }
-        return no(AiPlayDecision.TargetingFailed);
+        return SpellPlans.castableAgain(ai, sa, c -> (c.isInstant() || c.isSorcery()) && c.getCMC() >= 2, Integer.MAX_VALUE) != null
+                ? yes() : no(AiPlayDecision.TargetingFailed);
     }
 
     /** Charge Through, Captain's Defense: a small trick that draws a card, so it is never worth less than a card. */

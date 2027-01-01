@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import java.util.Arrays;
 import forge.ai.*;
 import forge.ai.simulation.StackLoops;
 import forge.game.Game;
@@ -47,6 +48,10 @@ public class CopySpellAbilityAi extends SpellAbilityAi {
             chance = 100;
         }
 
+        if (AiController.fixesCastVetoes(aiPlayer) && sa.usesTargeting() && top.getActivatingPlayer().equals(aiPlayer)
+                && Arrays.stream(sa.getParamOrDefault("ValidTgts", "").split(",")).allMatch(v -> v.contains("YouCtrl"))) {
+            chance = 100; // Increasing Vengeance copies nothing but its own spells, so there is no better one to wait for
+        }
         if (top.getActivatingPlayer().isOpponentOf(aiPlayer)) {
             chance = 100; // currently the AI will always copy the opponent's spell if viable
         }

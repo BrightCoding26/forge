@@ -9,7 +9,6 @@ import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
-import forge.game.spellability.Spell;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.zone.ZoneType;
@@ -247,7 +246,7 @@ public final class SpellPlans {
 
     /** Double Major: copy the creature it is casting. */
     private static AiAbilityDecision copyOwnCreature(final Player ai, final SpellAbility sa) {
-        final SpellAbility top = ai.getGame().getStack().peekAbility();
+        final SpellAbility top = quiet(ai) ? null : ai.getGame().getStack().peekAbility();
         if (top == null || !top.isSpell() || !ai.equals(top.getActivatingPlayer()) || !top.getHostCard().isCreature()) {
             return no(AiPlayDecision.AnotherTime);
         }
@@ -336,39 +335,28 @@ public final class SpellPlans {
         final int most = ComputerUtilCost.setMaxXValue(sa, ai, false);
         sa.resetTargets();
         second.resetTargets();
+        sa.setXManaCostPaid(most);
         final Card instant = castableAgain(ai, sa, Card::isInstant, most);
-        final Card sorcery = castableAgain(ai, sa, Card::isSorcery, most);
+        final Card sorcery = castableAgain(ai, second, Card::isSorcery, most);
         final int x = Math.max(instant == null ? 0 : instant.getCMC(), sorcery == null ? 0 : sorcery.getCMC());
         if (x < 1 || (instant == null ? 0 : instant.getCMC()) + (sorcery == null ? 0 : sorcery.getCMC()) < 2) {
             return no(AiPlayDecision.MissingNeededCards);
         }
         sa.setXManaCostPaid(most >= 10 ? most : x);
-        if (instant != null) {
-            sa.getTargets().add(instant);
-        }
-        if (sorcery != null) {
-            second.getTargets().add(sorcery);
-        }
         return yes();
     }
 
-    private static Card castableAgain(final Player ai, final SpellAbility sa, final Predicate<Card> kind, final int most) {
+    /** The largest of them that it would cast now for nothing, which becomes the target of {@code part}. */
+    static Card castableAgain(final Player ai, final SpellAbility part, final Predicate<Card> kind, final int most) {
         final CardCollection options = CardLists.filter(ai.getCardsIn(ZoneType.Graveyard), kind.and(c -> c.getCMC() <= most && c.getCMC() > 0
-                && c != sa.getHostCard()));
+                && !c.getName().equals(part.getHostCard().getName())));
         CardLists.sortByCmcDesc(options);
-        final AiController brains = ((PlayerControllerAi) ai.getController()).getAi();
         for (final Card c : options) {
-            for (final SpellAbility spell : ComputerUtilAbility.getSpellAbilities(new CardCollection(c), ai)) {
-                if (!(spell instanceof Spell) || spell.getApi() == ApiType.Counter || spell.getHostCard().getName().equals(sa.getHostCard().getName())) {
-                    continue;
-                }
-                final Spell test = (Spell) spell.copy();
-                test.setActivatingPlayer(ai);
-                if (brains.canPlayFromEffectAI(test, false, true) == AiPlayDecision.WillPlay) {
-                    return c;
-                }
+            if (ComputerUtil.targetPlayableSpellCard(ai, List.of(c), part, true, false)) {
+                return c;
             }
         }
+        part.resetTargets();
         return null;
     }
 

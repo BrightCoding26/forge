@@ -1,5 +1,6 @@
 package forge.ai;
 
+import forge.game.phase.PhaseHandler;
 import forge.game.zone.ZoneType;
 import forge.game.card.CardLists;
 import forge.game.trigger.TriggerType;
@@ -34,12 +35,15 @@ public final class LostTrigger {
     /** Whether to cast {@code card} although {@code refused}, its entering ability, would come to nothing. */
     static boolean worthCasting(final Player ai, final SpellAbility cast, final Card card, final SpellAbility refused,
             final Trigger trigger) {
-        return harmless(ai, refused) && (goodWithoutIt(card, trigger)
+        return !canWait(ai, card) && harmless(ai, refused) && (goodWithoutIt(card, trigger)
                 || (!LegalityGuard.isHostile(refused) && manaToSpare(ai, cast, card)));
     }
 
     /** The same for a card whose entering ability has nothing to aim at, which is asked before the trigger is. */
     static boolean worthCastingWithoutTarget(final Player ai, final SpellAbility cast, final Card card) {
+        if (canWait(ai, card)) {
+            return false;
+        }
         for (final Trigger t : card.getTriggers()) {
             final SpellAbility sa = "Battlefield".equals(t.getParam("Destination")) ? t.ensureAbility() : null;
             if (sa == null || !sa.usesTargeting() || sa.getMinTargets() == 0) {
@@ -52,6 +56,19 @@ public final class LostTrigger {
             return goodWithoutIt(card, t) || (!LegalityGuard.isHostile(sa) && manaToSpare(ai, cast, card));
         }
         return false;
+    }
+
+    /**
+     * Snapcaster Mage, Tishana's Tidebinder, Nowhere to Run: what has flash keeps its ability until there is something for it.
+     * Without that, only a creature comes down, at the end of the opponent's turn with mana that nothing else will use, or to
+     * save its player.
+     */
+    private static boolean canWait(final Player ai, final Card card) {
+        if (!card.hasKeyword(Keyword.FLASH) || (card.isCreature() && ComputerUtil.aiLifeInDanger(ai, true, 0))) {
+            return false;
+        }
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        return !(card.isCreature() && ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn()) && ai.getLandsInPlay().size() >= card.getCMC() + 2);
     }
 
     /** Artifacts or lands of the AI's own become creatures that can attack, until the turn ends. */
