@@ -71,6 +71,25 @@ public final class LostTrigger {
         return !(card.isCreature() && ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn()) && ai.getLandsInPlay().size() >= card.getCMC() + 2);
     }
 
+    /** Frilled Mystic: "flash; when it enters, you may counter target spell". It is kept for a spell, not played as a plain 3/2. */
+    static boolean waitsForATarget(final Player ai, final Card card, final SpellAbility sa) {
+        if (sa == null || !sa.usesTargeting() || !takesSomethingAway(sa) || !canWait(ai, card)) {
+            return false;
+        }
+        sa.setActivatingPlayer(ai);
+        return !sa.getTargetRestrictions().hasCandidates(sa);
+    }
+
+    /** It is aimed at the opponent: removal, a counterspell, or a smaller creature. */
+    private static boolean takesSomethingAway(final SpellAbility sa) {
+        if (sa.getParamOrDefault("ValidTgts", "").contains("YouCtrl")) {
+            return false; // Restoration Angel
+        }
+        return LegalityGuard.isHostile(sa) || sa.isCurse()
+                || sa.getApi() == ApiType.Pump && (sa.getParamOrDefault("NumAtt", "").startsWith("-") || sa.getParamOrDefault("NumDef", "").startsWith("-"))
+                || sa.getApi() == ApiType.PutCounter && "M1M1".equals(sa.getParam("CounterType"));
+    }
+
     /** Artifacts or lands of the AI's own become creatures that can attack, until the turn ends. */
     public static boolean makesAttackers(final SpellAbility sa) {
         return sa.getApi() == ApiType.AnimateAll && !sa.usesTargeting() && !sa.hasParam("Duration")
@@ -161,6 +180,12 @@ public final class LostTrigger {
             // War Squeak: what the Aura gives for good is the card, "can't block this turn" is the extra
             return trigger != null && trigger.ensureAbility() != null && trigger.ensureAbility().getApi() == ApiType.Pump
                     && card.getStaticAbilities().anyMatch(st -> st.hasParam("AddPower") || st.hasParam("AddKeyword"));
+        }
+        if (trigger != null && trigger.ensureAbility() != null && takesSomethingAway(trigger.ensureAbility())) {
+            // Grim Bauble: -2/-2 for one mana, which a later "sacrifice it: surveil 2" does not make up for
+            return !card.getStaticAbilities().isEmpty()
+                    || card.getTriggers().anyMatch(t -> t != trigger && !t.isChapter() && !"Battlefield".equals(t.getParam("Origin")))
+                    || card.getSpellAbilities().anyMatch(a -> a.isActivatedAbility() && !ComputerUtilCost.isSacrificeSelfCost(a.getPayCosts()));
         }
         return !card.getStaticAbilities().isEmpty()
                 || card.getTriggers().anyMatch(t -> t != trigger && !t.isChapter())

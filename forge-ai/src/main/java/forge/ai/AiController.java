@@ -512,6 +512,9 @@ public class AiController {
 
             // if trigger is not mandatory - no problem
             if (tr.hasParam("OptionalDecider") && api == null) {
+                if (fixCastVetoes && LostTrigger.waitsForATarget(player, card, tr.ensureAbility())) {
+                    return false;
+                }
                 continue;
             }
 
