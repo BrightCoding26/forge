@@ -81,8 +81,24 @@ final class TurnPlan {
         if (waiting.isEmpty() || !gains(ai, waiting, price, mana, least)) {
             return false;
         }
+        final List<SpellAbility> wanted = new ArrayList<>(waiting);
         waiting.removeIf(w -> now.isMain() && !ComputerUtilAbility.checkRestrictions(w, ai) || !ComputerUtilCost.canPayCost(w, ai, false));
-        return !waiting.isEmpty() && gains(ai, waiting, price, mana, least) && !almostWon(ai) && !ComputerUtil.aiLifeInDanger(ai, true, 0);
+        if (waiting.isEmpty() || !gains(ai, waiting, price, mana, least)) {
+            note(ai, sa, "other colours: " + wanted);
+            return false;
+        }
+        if (almostWon(ai) || ComputerUtil.aiLifeInDanger(ai, true, 0)) {
+            note(ai, sa, "this fight matters more");
+            return false;
+        }
+        return true;
+    }
+
+    private static void note(final Player ai, final SpellAbility sa, final String why) {
+        if (AiController.DEBUG_CAST_AI) {
+            System.out.println("CastAiDebug: T" + ai.getGame().getPhaseHandler().getTurn() + " " + ai.getGame().getPhaseHandler().getPhase() + " "
+                    + ai.getName() + " does not wait with " + sa.getHostCard().getName() + ": " + why);
+        }
     }
 
     private static boolean gains(final Player ai, final List<SpellAbility> waiting, final int price, final int mana, final int least) {
