@@ -3641,6 +3641,8 @@ public class AiController {
     }
 
     private static final AtomicBoolean sortFallbackReported = new AtomicBoolean();
+    /** Cards in hand that it did not want to cast when it could last have done so, see {@link TurnPlan}. */
+    private final Set<Integer> turnedDownInMain2 = new HashSet<>();
 
     /** The spell ability evaluator contradicted itself and a stable fallback sort was used instead; report it once per run. */
     private static void reportSortFallback(final List<SpellAbility> all) {
@@ -3764,6 +3766,9 @@ public class AiController {
                                 + " declines " + sa.getHostCard().getName() + " -> " + opinion);
                     }
 
+                    if (fixCastVetoes && root.isSpell() && game.getPhaseHandler().is(PhaseType.MAIN2, player)) {
+                        TurnPlan.remember(turnedDownInMain2, sa, opinion);
+                    }
                     if (isFlatMcOnlyPlay(sa)) {
                         // never approved by the heuristics: only a play for the rollouts to weigh, and only with discovery
                         if (extrasOut != null && isLegalDiscovery(sa, opinion)) {
@@ -3777,6 +3782,14 @@ public class AiController {
                         }
                         if (extrasOut != null && isLegalDiscovery(sa, opinion)) {
                             extrasOut.add(sa);
+                        }
+                        continue;
+                    }
+
+                    if (fixCastVetoes && maxResults == 1 && TurnPlan.mustWait(player, sa, all, turnedDownInMain2)) {
+                        if (DEBUG_CAST_AI) {
+                            System.out.println("CastAiDebug: T" + game.getPhaseHandler().getTurn() + " " + player.getName()
+                                    + " keeps its mana for the second main phase: " + sa.getHostCard().getName() + " | " + sa.getApi() + " waits");
                         }
                         continue;
                     }

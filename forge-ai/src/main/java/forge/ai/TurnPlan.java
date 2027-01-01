@@ -1,0 +1,179 @@
+package forge.ai;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+import forge.game.ability.ApiType;
+import forge.game.card.Card;
+import forge.game.cost.Cost;
+import forge.game.keyword.Keyword;
+import forge.game.phase.PhaseHandler;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
+import forge.game.zone.ZoneType;
+
+/**
+ * The mana of the whole turn. Creatures and most other permanents wait for the second main phase, so whatever the AI
+ * likes in the first one used to take their mana: it paid five to level up Fighter Class with Isshin and two cheap
+ * creatures in hand. Here a play of the first main phase waits when the permanents in hand would use clearly more mana
+ * without it. Nothing is lost by that: in the second main phase it is judged again, after them.
+ */
+final class TurnPlan {
+    private TurnPlan() {
+    }
+
+    /** What the AI said of a spell in its second main phase: no mana is kept for a card that it turned down for another reason than the mana. */
+    static void remember(final Set<Integer> turnedDown, final SpellAbility spell, final AiPlayDecision opinion) {
+        if (opinion == AiPlayDecision.WillPlay) {
+            turnedDown.remove(spell.getHostCard().getId());
+        } else if (opinion != AiPlayDecision.CantAfford && opinion != AiPlayDecision.CantAffordX && !spell.isCastFaceDown()) {
+            turnedDown.add(spell.getHostCard().getId());
+        }
+    }
+
+    /**
+     * Whether this play, approved for the first main phase, should wait for the second. all: everything the AI could play
+     * now; turnedDown: the cards it would rather keep, see {@link #remember}.
+     */
+    static boolean mustWait(final Player ai, final SpellAbility sa, final List<SpellAbility> all, final Set<Integer> turnedDown) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        if (!ph.is(PhaseType.MAIN1, ai) || !ai.getGame().getStack().isEmpty() || sa.isPwAbility()) {
+            return false;
+        }
+        final int least = leastGain(sa);
+        final int price = least < 0 ? 0 : price(ai, sa);
+        if (price <= 0) {
+            return false;
+        }
+        final List<SpellAbility> waiting = new ArrayList<>();
+        for (final SpellAbility other : all) {
+            if (isPermanentInHand(other) && !turnedDown.contains(other.getHostCard().getId()) && !other.getHostCard().equals(sa.getHostCard())
+                    && waiting.stream().noneMatch(w -> w.getHostCard().equals(other.getHostCard()))) {
+                other.setActivatingPlayer(ai);
+                waiting.add(other);
+            }
+        }
+        final int mana = Math.max(price, ComputerUtilMana.getAvailableManaEstimate(ai, true));
+        if (waiting.isEmpty() || !gains(ai, waiting, price, mana, least)) {
+            return false;
+        }
+        waiting.removeIf(w -> !ComputerUtilAbility.checkRestrictions(w, ai) || !ComputerUtilCost.canPayCost(w, ai, false));
+        return !waiting.isEmpty() && gains(ai, waiting, price, mana, least) && !almostWon(ai) && !ComputerUtil.aiLifeInDanger(ai, true, 0);
+    }
+
+    private static boolean gains(final Player ai, final List<SpellAbility> waiting, final int price, final int mana, final int least) {
+        final int without = mostMana(ai, waiting, mana);
+        return without > 0 && without - price - mostMana(ai, waiting, mana - price) >= least;
+    }
+
+    /** The most of this mana that a choice of these spells can use. */
+    private static int mostMana(final Player ai, final List<SpellAbility> spells, final int mana) {
+        final boolean[] sums = new boolean[Math.max(0, mana) + 1];
+        sums[0] = true;
+        for (final SpellAbility spell : spells) {
+            final int price = price(ai, spell);
+            for (int i = sums.length - 1; price > 0 && i >= price; i--) {
+                sums[i] |= sums[i - price];
+            }
+        }
+        int most = sums.length - 1;
+        while (!sums[most]) {
+            most--;
+        }
+        return most;
+    }
+
+    private static int price(final Player ai, final SpellAbility sa) {
+        final Cost cost = sa.getPayCosts();
+        if (cost == null || cost.getTotalMana() == null || cost.hasNoManaCost()) {
+            return 0;
+        }
+        return ComputerUtilMana.calculateManaCost(cost, sa, ai, true, 0, false).getConvertedManaCost();
+    }
+
+    private static boolean isPermanentInHand(final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        return sa.isSpell() && host != null && (host.isInZone(ZoneType.Hand) || host.isInZone(ZoneType.Command)) && host.isPermanent() && !host.isLand()
+                && !host.isAura() && !sa.isCastFaceDown() && !sa.costHasManaX() && !host.hasKeyword(Keyword.FLASH);
+    }
+
+    /**
+     * How much more mana the turn has to use without this play to let it wait: -1 when it never waits, 0 for an ability of
+     * something in play (a card from the hand is worth more than a level or an Equipment moved), 1 for a spell that is as
+     * good after combat, 2 for what helps in combat.
+     */
+    private static int leastGain(final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        if (host == null || host.isCommander() && sa.isSpell() || sa.isManaAbility() || sa.isSpell() && !host.getManaAbilities().isEmpty()) {
+            return -1;
+        }
+        boolean combat = sa.isSpell() && host.isPermanent();
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            final ApiType api = part.getApi();
+            if (api == null) {
+                continue;
+            }
+            switch (api) {
+            case Mana:
+            case AddTurn:
+            case AddPhase:
+            case DestroyAll:
+            case DamageAll:
+            case ChangeZoneAll:
+            case SacrificeAll:
+                return -1;
+            case Token:
+                if (part.getParamOrDefault("TokenScript", "").contains("treasure")) {
+                    return -1;
+                }
+                break;
+            case ChangeZone:
+                if ("Battlefield".equals(part.getParam("Destination")) && "Library".equals(part.getParam("Origin"))) {
+                    return -1; // lands or something for free
+                }
+                combat |= "Battlefield".equals(part.getParam("Origin"));
+                break;
+            case Attach:
+            case ClassLevelUp:
+                break;
+            case Pump:
+            case PumpAll:
+            case Animate:
+            case AnimateAll:
+            case Destroy:
+            case DealDamage:
+            case Fight:
+            case GainControl:
+            case Tap:
+            case TapAll:
+            case Effect:
+            case PutCounter:
+            case PutCounterAll:
+                combat = true;
+                break;
+            default:
+                break;
+            }
+        }
+        final boolean ability = sa.isActivatedAbility();
+        return combat || host.isAura() ? 2 : ability ? 0 : 1;
+    }
+
+    /** The creatures that can attack are close to ending the game: then everything for the attack. */
+    private static boolean almostWon(final Player ai) {
+        int power = 4;
+        for (final Card c : ai.getCreaturesInPlay()) {
+            if (!c.isTapped() && !c.isSick()) {
+                power += Math.max(0, c.getNetCombatDamage());
+            }
+        }
+        for (final Player opponent : ai.getOpponents()) {
+            if (power >= opponent.getLife()) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
