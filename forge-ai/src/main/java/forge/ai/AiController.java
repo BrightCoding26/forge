@@ -4483,6 +4483,12 @@ public class AiController {
             if (free != null) {
                 return free;
             }
+            final Card wanted = fixesCastVetoes() && origin.contains(ZoneType.Library) && player2 == player && !sa.hasParam("AILogic")
+                    && (destination == ZoneType.Hand || destination == ZoneType.Library && "0".equals(sa.getParam("LibraryPosition")))
+                    && deckPlan(player).tutorPick(player, fetchList) == null ? Tutors.pick(player, sa, fetchList) : null;
+            if (wanted != null) {
+                return wanted;
+            }
         }
 
         if (sa.getApi() == ApiType.Learn) {

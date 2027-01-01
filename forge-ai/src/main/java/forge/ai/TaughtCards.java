@@ -686,6 +686,12 @@ public final class TaughtCards {
 
     /** "+1: Attach The Aetherspark to up to one target creature you control. Put a +1/+1 counter on that creature." */
     private static AiAbilityDecision aetherspark(final Player ai, final SpellAbility sa) {
+        final Card spark = sa.getHostCard();
+        final Card carrier = spark.getEquipping();
+        if (carrier != null && carrier.getController() == ai && !carrier.isSick() && spark.getCounters(CounterEnumType.LOYALTY) >= 6
+                && ai.getGame().getPhaseHandler().getPhase().isBefore(PhaseType.MAIN2)) {
+            return no(AiPlayDecision.WaitForMain2); // it is carried into the attack already: two cards afterwards are worth more than a counter
+        }
         sa.resetTargets();
         final CardCollection mine = CardLists.getTargetableCards(ai.getCreaturesInPlay(), sa);
         final CardCollection attackers = CardLists.filter(mine, c -> !c.isSick() && !c.isTapped()

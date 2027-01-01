@@ -457,6 +457,9 @@ public class AiBlockController {
                         && !ComputerUtilCombat.canDestroyBlockerBeforeFirstStrike(c, attacker, false);
             });
             if (usableBlockers.size() < 2) {
+                if (AiController.fixesCastVetoes(ai)) {
+                    continue; // nothing for this one (it flies, say), but perhaps for the next
+                }
                 return;
             }
 
@@ -578,6 +581,9 @@ public class AiBlockController {
             blockers = getPossibleBlockers(combat, attacker, blockersLeft, false);
             List<Card> usableBlockers = getSafeBlockers(combat, attacker, blockers);
             if (usableBlockers.size() < 2) {
+                if (AiController.fixesCastVetoes(ai)) {
+                    continue;
+                }
                 return;
             }
 
