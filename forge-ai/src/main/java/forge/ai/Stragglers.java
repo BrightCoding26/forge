@@ -98,6 +98,7 @@ final class Stragglers {
         if (!quiet(ai) || !ph.is(attack ? PhaseType.MAIN1 : PhaseType.MAIN2, ai)) {
             return no(AiPlayDecision.AnotherTime);
         }
+        sa.setXManaCostPaid(3); // with X = 0 nothing is a target
         final CardCollection up = CardLists.filter(LooseEnds.theirs(ai, sa), c -> !c.isTapped() && LooseEnds.power(c) > 0);
         final int x = Math.max(0, Math.min(3, Math.min(up.size(), ComputerUtilMana.getAvailableManaEstimate(ai, true) - 2)));
         int held = 0;
