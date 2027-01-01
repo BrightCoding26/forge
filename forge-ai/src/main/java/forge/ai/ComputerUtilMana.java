@@ -256,6 +256,21 @@ public class ComputerUtilMana {
         return score;
     }
 
+    /** Whether the AI has an untapped permanent that makes mana for mana: a Signet, a filter land, Castle Garenbrig. */
+    private static boolean hasSourceThatCostsMana(final Player ai) {
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            if (c.isTapped()) {
+                continue;
+            }
+            for (final SpellAbility ma : c.getManaAbilities()) {
+                if (getManaToActivate(ma) > 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     // mana from the sources that don't need other mana to activate (filter lands do)
     private static int freeMana(final Collection<Card> sources) {
         return sources.stream().map(ComputerUtilMana::getAIPlayableMana)
@@ -848,21 +863,31 @@ public class ComputerUtilMana {
         // caps can't change a test's result, and trials reset a half-paid filter cost or an offering or emerge choice
         final Map<Card, Integer> caps = test || cost.isPaid() || sa.isManaAbility() || sa.isOffering() || sa.isEmerge()
                 ? Collections.emptyMap() : counterSources(ai);
+        // A source that turns four mana into six (Castle Garenbrig, Cabal Coffers, Nykthos) goes first when the others are one
+        // mana short, also when that one is its own plain "add G", and then there is nothing left to pay for it: with a Castle
+        // and three Forests the AI couldn't cast a creature for four. So see first whether it works without any of that.
+        boolean plain = false;
+        if (!cost.isPaid() && !sa.isManaAbility() && !sa.isOffering() && !sa.isEmerge() && AiController.fixesCastVetoes(ai) && hasSourceThatCostsMana(ai)) {
+            final Map<Card, Integer> none = new HashMap<>(caps);
+            none.replaceAll((c, n) -> 0);
+            plain = payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, none, true, true, unavailableSources,
+                    null, reservedTappedCards, reservedSacrificedCards, reservedLife) != null;
+        }
         // spend counters only where the other sources can't pay
         if (!caps.isEmpty()) {
             final Map<Card, Integer> full = new HashMap<>(caps);
             caps.replaceAll((c, n) -> 0);
             // usually the other sources pay it all
-            if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
+            if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, plain, unavailableSources,
                     null, reservedTappedCards, reservedSacrificedCards, reservedLife) == null) {
                 caps.putAll(full);
-                if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
+                if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, plain, unavailableSources,
                         null, reservedTappedCards, reservedSacrificedCards, reservedLife) != null) {
                     for (final Map.Entry<Card, Integer> source : caps.entrySet()) {
                         final int max = source.getValue();
                         int cap = 0;
                         source.setValue(cap);
-                        while (cap < max && payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
+                        while (cap < max && payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, plain, unavailableSources,
                                 null, reservedTappedCards, reservedSacrificedCards, reservedLife) == null) {
                             source.setValue(++cap);
                         }
@@ -870,12 +895,12 @@ public class ComputerUtilMana {
                 }
             }
         }
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false, unavailableSources, floatingManaSpent,
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false, plain, unavailableSources, floatingManaSpent,
                 reservedTappedCards, reservedSacrificedCards, reservedLife);
     }
 
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
-            boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial,
+            boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial, final boolean plain,
             final Collection<Card> unavailableSources, final List<Mana> floatingManaSpent,
             final Collection<Card> reservedTappedCards, final Collection<Card> reservedSacrificedCards,
             final int reservedLife) {
@@ -932,6 +957,9 @@ public class ComputerUtilMana {
         boolean purePhyrexian = cost.containsOnlyPhyrexianMana();
         boolean hasConverge = sa.getHostCard().hasConverge();
         Multimap<ManaCostShard, SpellAbility> sourcesForShards = getSourcesForShards(cost, sa, ai, test, checkPlayable, hasConverge, unavailableSources);
+        if (plain && sourcesForShards != null) {
+            sourcesForShards.values().removeIf(m -> getManaToActivate(m) > 0);
+        }
 
         final CardCollection hand = otherCardsInHand(ai, sa);
 
