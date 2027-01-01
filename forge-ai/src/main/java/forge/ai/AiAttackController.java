@@ -1274,7 +1274,9 @@ public class AiAttackController {
 
         // 2. attack the chosen opponent's planeswalkers (unless Sanctum Lurker keeps them alive)
         List<Card> pwDefending = c.getDefendingPlaneswalkers().filter(pw -> defendingOpponent.sharesTeamWith(pw.getController())
-                && pw.getCounters(CounterEnumType.LOYALTY) > 0);
+                && pw.getCounters(CounterEnumType.LOYALTY) > 0
+                // The Aetherspark can't be attacked while a creature carries it: chosen all the same, no creature attacked anything
+                && (!AiController.fixesCastVetoes(ai) || myList.stream().anyMatch(a -> canAttackWrapper(a, pw))));
         if (!pwDefending.isEmpty()) {
             final Card pwNearUlti = ComputerUtilCard.getBestPlaneswalkerToDamage(pwDefending);
             return pwNearUlti != null ? pwNearUlti : ComputerUtilCard.getBestPlaneswalkerAI(pwDefending);
