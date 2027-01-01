@@ -116,7 +116,8 @@ public final class Modes {
     private static int worth(final Player ai, final SpellAbility mode) {
         int sum = 0;
         for (SpellAbility part = mode; part != null; part = part.getSubAbility()) {
-            if (part.getApi() != null && part.metConditions()) {
+            // "if you do" is not true before it is paid for
+            if (part.getApi() != null && (part.metConditions() || part.getParamOrDefault("ConditionDefined", "").matches("Sacrificed|Discarded|Exiled|Returned|Tapped"))) {
                 sum += worth(ai, part, part == mode);
             }
         }
