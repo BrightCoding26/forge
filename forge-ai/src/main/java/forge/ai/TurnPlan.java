@@ -200,9 +200,24 @@ final class TurnPlan {
         if (cost == null || cost.getTotalMana() == null || cost.hasNoManaCost()) {
             return 0;
         }
-        // a land that taps for its ability makes no mana this turn
+        // a land, or a creature that taps for mana, makes none this turn when it taps for its other ability
         return ComputerUtilMana.calculateManaCost(cost, sa, ai, true, 0, false).getConvertedManaCost()
-                + (sa.isActivatedAbility() && cost.hasTapCost() && sa.getHostCard().isLand() && !sa.getHostCard().isTapped() ? 1 : 0);
+                + (sa.isActivatedAbility() && cost.hasTapCost() && !sa.getHostCard().getManaAbilities().isEmpty() && !sa.getHostCard().isTapped() ? 1 : 0)
+                + (wakesALand(sa) ? 1 : 0);
+    }
+
+    /**
+     * Makes a creature of one of the AI's untapped lands, which then attacks, and there is one mana less after combat. With
+     * Llanowar Loamspeaker and three Forests the AI attacked with a 3/3 Forest turn after turn, two mana each time, and
+     * Tireless Tracker and Questing Beast stayed in its hand.
+     */
+    private static boolean wakesALand(final SpellAbility sa) {
+        if (!sa.isActivatedAbility() || sa.getApi() != ApiType.Animate || sa.getPayCosts().hasTapCost() && sa.getHostCard().isLand()) {
+            return false;
+        }
+        final Card land = sa.usesTargeting() ? sa.getTargetCard() : sa.getHostCard();
+        return land != null && land.isLand() && !land.isTapped() && !land.getManaAbilities().isEmpty() && !land.hasKeyword(Keyword.VIGILANCE)
+                && !sa.getParamOrDefault("Keywords", "").contains("Vigilance");
     }
 
     /** A permanent, or a sorcery that makes one or brings one back: Zombify for Gray Merchant waited behind Rogue's Passage. */
@@ -271,9 +286,14 @@ final class TurnPlan {
                 break;
             case ClassLevelUp:
                 break;
+            case Animate:
+                if (wakesALand(sa)) {
+                    return 1; // three damage are not worth a turn without a play
+                }
+                combat = true;
+                break;
             case Pump:
             case PumpAll:
-            case Animate:
             case AnimateAll:
             case Destroy:
             case DealDamage:
