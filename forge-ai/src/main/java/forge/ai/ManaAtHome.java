@@ -17,7 +17,9 @@ import forge.game.zone.ZoneType;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -37,14 +39,12 @@ final class ManaAtHome {
         if (!ph.isPlayerTurn(ai)) {
             return;
         }
-        final CardCollection mine = new CardCollection();
         final List<Card> makers = new ArrayList<>();
         int damage = 0;
         for (final Card c : combat.getAttackers()) {
             if (!c.getController().equals(ai)) {
                 continue;
             }
-            mine.add(c);
             damage += c.getNetCombatDamage();
             if (!c.isLand() && !c.isTapped() && !c.hasKeyword(Keyword.VIGILANCE) && c.getNetCombatDamage() <= 3 && !hasAttackTrigger(c) && manaOf(c, ai) > 0) {
                 makers.add(c);
@@ -58,7 +58,34 @@ final class ManaAtHome {
                 return; // every point may be needed
             }
         }
+        // what attacks doesn't count as a source of mana, so ask without them
+        final Map<Card, GameEntity> attack = new LinkedHashMap<>();
+        for (final Card c : makers) {
+            attack.put(c, combat.getDefenderByAttacker(c));
+            combat.removeFromCombat(c);
+        }
         final List<SpellAbility> plays = new ArrayList<>();
+        final List<Card> kept = new ArrayList<>();
+        try {
+            kept.addAll(needed(ai, makers, turnedDown, plays));
+        } finally {
+            for (final Map.Entry<Card, GameEntity> e : attack.entrySet()) {
+                if (!kept.contains(e.getKey())) {
+                    combat.addAttacker(e.getKey(), e.getValue());
+                }
+            }
+        }
+        for (final Card c : kept) {
+            if (!CombatUtil.validateAttackers(combat)) {
+                combat.addAttacker(c, attack.get(c)); // it has to attack
+            } else if (AiController.DEBUG_CAST_AI) {
+                System.out.println("CastAiDebug: T" + ph.getTurn() + " " + ph.getPhase() + " " + ai.getName() + " keeps " + c.getName() + " home for its mana: " + plays);
+            }
+        }
+    }
+
+    /** Those of them whose mana buys more than they would deal damage. */
+    private static List<Card> needed(final Player ai, final List<Card> makers, final Set<Integer> turnedDown, final List<SpellAbility> plays) {
         for (final SpellAbility sa : ComputerUtilAbility.getSpellAbilities(CardCollection.combine(ai.getCardsIn(ZoneType.Hand), ai.getCardsIn(ZoneType.Command)), ai)) {
             final Card host = sa.getHostCard();
             sa.setActivatingPlayer(ai);
@@ -68,7 +95,7 @@ final class ManaAtHome {
             }
         }
         if (plays.isEmpty()) {
-            return;
+            return List.of();
         }
         makers.sort(Comparator.comparingInt(Card::getNetCombatDamage).thenComparingInt((Card c) -> -manaOf(c, ai)).thenComparingInt(Card::getId));
         int mana = ComputerUtilMana.getAvailableManaEstimate(ai, true);
@@ -88,15 +115,7 @@ final class ManaAtHome {
                 best = gain - given;
             }
         }
-        for (final Card c : makers.subList(0, keep)) {
-            final GameEntity defender = combat.getDefenderByAttacker(c);
-            combat.removeFromCombat(c);
-            if (!CombatUtil.validateAttackers(combat)) {
-                combat.addAttacker(c, defender); // it has to attack
-            } else if (AiController.DEBUG_CAST_AI) {
-                System.out.println("CastAiDebug: T" + ph.getTurn() + " " + ph.getPhase() + " " + ai.getName() + " keeps " + c.getName() + " home for its mana: " + plays);
-            }
-        }
+        return makers.subList(0, keep);
     }
 
     /** The mana it makes by tapping, at no other cost. */
