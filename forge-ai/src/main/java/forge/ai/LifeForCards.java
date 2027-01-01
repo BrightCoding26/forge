@@ -2,6 +2,8 @@ package forge.ai;
 
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
+import forge.game.card.Card;
+import forge.game.card.CardCollectionView;
 import forge.game.cost.CostPart;
 import forge.game.cost.CostPayLife;
 import forge.game.player.Player;
@@ -12,6 +14,9 @@ import forge.game.spellability.SpellAbility;
  * from seven to four life for three cards it never saw, with ten power on the other side and no blockers.
  */
 final class LifeForCards {
+    private static final int LARGE = 16;
+    private static final int CAREFUL = 5;
+
     private LifeForCards() {
     }
 
@@ -23,7 +28,21 @@ final class LifeForCards {
         if (life <= 0) {
             return false;
         }
-        return life >= ai.getLife() || !ComputerUtil.aiLifeInDanger(ai, true, 0) && ComputerUtil.aiLifeInDanger(ai, true, life);
+        if (life >= ai.getLife()) {
+            return true;
+        }
+        final CardCollectionView attackers = ai.getOpponents().getCreaturesInPlay();
+        int most = 0;
+        for (final Card c : attackers) {
+            most += Math.max(0, c.getNetCombatDamage()) * (c.hasDoubleStrike() ? 2 : 1);
+        }
+        if (most < ai.getLife() - life - 2) {
+            return false; // not even if nothing is blocked
+        }
+        if (attackers.size() + ai.getCreaturesInPlay().size() > LARGE) {
+            return ai.getLife() - life <= CAREFUL; // too many creatures to play the next attack through each time
+        }
+        return !ComputerUtil.aiLifeInDanger(ai, true, 0) && ComputerUtil.aiLifeInDanger(ai, true, life);
     }
 
     private static boolean getsCards(final SpellAbility sa) {
