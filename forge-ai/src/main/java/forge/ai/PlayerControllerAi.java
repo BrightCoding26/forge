@@ -1026,6 +1026,11 @@ public class PlayerControllerAi extends PlayerController {
                 sa.resolve();
             }
         } else {
+            if (AiController.DEBUG_CAST_AI && sa.getApi() != null) {
+                System.out.println("CastAiDebug: plays " + player + " " + (sa.isSpell() ? "spell" : "ability") + ": " + sa.getHostCard().getName() + " | " + sa.getApi()
+                        + " | " + (sa.getAlternativeCost() == null ? "" : sa.getAlternativeCost()) + Lists.newArrayList(sa.getOptionalCosts())
+                        + " | " + sa.getParam("SpellDescription"));
+            }
             playWithRollback(sa, getDeferredTargetingPlayerAction(sa));
         }
         return true;
