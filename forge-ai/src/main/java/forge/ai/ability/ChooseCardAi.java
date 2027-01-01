@@ -206,6 +206,10 @@ public class ChooseCardAi extends SpellAbilityAi {
      */
     @Override
     public Card chooseSingleCard(final Player ai, final SpellAbility sa, Iterable<Card> options, boolean isOptional, Player targetedPlayer, Map<String, Object> params) {
+        final Card left = SpellPlans.keptByAnOpponent(ai, sa, options);
+        if (left != null) {
+            return left;
+        }
         final Card host = sa.getHostCard();
         final Player ctrl = host.getController();
         String logic = sa.getParamOrDefault("AILogic", "");

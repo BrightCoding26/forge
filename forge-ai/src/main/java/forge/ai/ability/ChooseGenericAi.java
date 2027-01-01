@@ -104,6 +104,10 @@ public class ChooseGenericAi extends SpellAbilityAi {
             if (EnteringChoice.isOne(sa) && AiController.fixesCastVetoes(player)) {
                 return EnteringChoice.choose(player, host, spells);
             }
+            final SpellAbility harvest = SpellPlans.landOrSpell(player, spells);
+            if (harvest != null) {
+                return harvest;
+            }
             return spells.get(0);
         } else if ("Random".equals(logic)) {
             return Aggregates.random(spells);

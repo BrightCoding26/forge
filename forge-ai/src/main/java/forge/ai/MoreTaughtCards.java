@@ -58,7 +58,7 @@ public final class MoreTaughtCards {
         if (returnsSeveral(sa)) {
             return returnSeveral(ai, sa);
         }
-        return null;
+        return SpellPlans.spell(ai, sa);
     }
 
     static AiAbilityDecision ability(final Player ai, final SpellAbility sa) {

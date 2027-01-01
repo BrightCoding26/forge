@@ -22,6 +22,9 @@ import java.util.List;
 import java.util.Map;
 
 public class CopySpellAbilityAi extends SpellAbilityAi {
+    /** How many copies the AI is judging inside each other. */
+    private static final ThreadLocal<Integer> JUDGING = ThreadLocal.withInitial(() -> 0);
+
 
     @Override
     protected AiAbilityDecision checkApiLogic(Player aiPlayer, SpellAbility sa) {
@@ -95,7 +98,17 @@ public class CopySpellAbilityAi extends SpellAbilityAi {
             if (top.canBeTargetedBy(sa)) {
                 AiPlayDecision decision = AiPlayDecision.CantPlaySa;
                 if (top instanceof Spell) {
-                    decision = ((PlayerControllerAi) aiPlayer.getController()).getAi().canPlayFromEffectAI((Spell) topCopy, false, true);
+                    // A Charm with a mana mode asks which spells that mana would cast, this one among them: without an end
+                    final int depth = JUDGING.get();
+                    if (depth >= 2) {
+                        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+                    }
+                    JUDGING.set(depth + 1);
+                    try {
+                        decision = ((PlayerControllerAi) aiPlayer.getController()).getAi().canPlayFromEffectAI((Spell) topCopy, false, true);
+                    } finally {
+                        JUDGING.set(depth);
+                    }
                 } else if (top.isActivatedAbility() && top.getActivatingPlayer().equals(aiPlayer)
                         && logic.contains("CopyActivatedAbilities")) {
                     decision = AiPlayDecision.WillPlay; // FIXME: we activated it once, why not again? Or bad idea?
