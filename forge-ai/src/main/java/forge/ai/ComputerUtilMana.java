@@ -772,7 +772,12 @@ public class ComputerUtilMana {
         runParams.put(AbilityKey.Activator, ai); // assuming AI would only ever gives itself mana
         runParams.put(AbilityKey.AbilityMana, saPayment);
         runParams.put(AbilityKey.Produced, produced);
-        return ai.getGame().getTriggerHandler().getActiveTrigger(TriggerType.TapsForMana, runParams);
+        final List<Trigger> triggers = ai.getGame().getTriggerHandler().getActiveTrigger(TriggerType.TapsForMana, runParams);
+        if (AiController.fixesCastVetoes(ai) && !triggers.stream().allMatch(Trigger::isStatic)) {
+            // one that uses the stack (Runaway Growth, as it is written) makes its mana after the spell should have been paid for
+            return triggers.stream().filter(Trigger::isStatic).collect(Collectors.toList());
+        }
+        return triggers;
     }
 
     private static String predictManaReplacement(SpellAbility saPayment, Player ai, ManaCostShard toPay) {
@@ -2166,6 +2171,10 @@ public class ComputerUtilMana {
                         continue;
                     }
                     int costsToActivate = getManaToActivate(ma);
+                    if (costsToActivate > 1 && AiController.fixesCastVetoes(p)
+                            && srcs.stream().filter(c -> c != src && !(checkPlayable && c.isTapped())).count() < costsToActivate) {
+                        continue; // Castle Garenbrig with three Forests makes one mana, not two
+                    }
                     int producedTotal = -costsToActivate;
                     final int counters = removableCounters(ma);
                     final Integer xPaid = ma.getXManaCostPaid();
