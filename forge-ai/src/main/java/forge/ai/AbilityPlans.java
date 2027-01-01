@@ -1,5 +1,9 @@
 package forge.ai;
 
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.StreamSupport;
+
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
@@ -21,7 +25,7 @@ import static forge.ai.TaughtCards.yes;
  * Activated abilities of a kind the AI never used, judged by what the ability does and not by the card's name. Like in
  * {@link TaughtCards}, null means "no opinion", and nothing here may draw from the RNG.
  */
-final class AbilityPlans {
+public final class AbilityPlans {
     /** A creature that is worth less than this may be given up for a card of the opponent's hand. */
     private static final int SMALL_CREATURE = 150;
 
@@ -39,11 +43,16 @@ final class AbilityPlans {
             return fromHand && sa.usesTargeting() && exilesItselfFromHand(sa) ? landForNow(ai, sa) : letsAllThrough(sa) ? allThrough(ai, sa) : null;
         case Token:
             return fromHand && !"AlwaysOnDiscard".equals(sa.getParam("AILogic")) ? tokensFromHand(ai, sa) : null;
+        case GenericChoice:
+            return choiceForUse(ai, sa);
         case PutCounter:
+            if (onlyManaOrTap(sa) && "You".equals(sa.getParam("Defined")) && "ENERGY".equals(sa.getParam("CounterType"))) {
+                return whenIdle(ai, sa) ? yes() : no(AiPlayDecision.AnotherTime); // Consulate Turret: it looked for a card to put them on
+            }
             return fromHand && "X".equals(sa.getParam("CounterNum")) && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.Animate
                     ? landBecomesCreature(ai, sa) : null;
         case RollDice:
-            return !onlyMana(sa) ? null : whenIdle(ai, sa) ? yes() : no(AiPlayDecision.AnotherTime);
+            return !onlyManaOrTap(sa) ? null : whenIdle(ai, sa) ? yes() : no(AiPlayDecision.AnotherTime);
         case Discard:
             return sacrificesItself(sa) && sa.usesTargeting() ? discardForItself(ai, sa) : null;
         case LoseLife:
@@ -73,8 +82,9 @@ final class AbilityPlans {
         return quiet(ai) && (sorcerySpeed(sa) ? ph.is(PhaseType.MAIN2, ai) : ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn()));
     }
 
-    private static boolean onlyMana(final SpellAbility sa) {
-        return sa.getPayCosts().hasManaCost() && sa.getPayCosts().getCostParts().stream().allMatch(p -> p instanceof forge.game.cost.CostPartMana
+    /** Nothing but mana and tapping, and not free: what is free could be used without end. */
+    private static boolean onlyManaOrTap(final SpellAbility sa) {
+        return (sa.getPayCosts().hasManaCost() || sa.getPayCosts().hasTapCost()) && sa.getPayCosts().getCostParts().stream().allMatch(p -> p instanceof forge.game.cost.CostPartMana
                 || p instanceof forge.game.cost.CostTap);
     }
 
@@ -89,6 +99,34 @@ final class AbilityPlans {
     /** The AI will not get to cast it from its hand in the next two turns. */
     private static boolean outOfReach(final Player ai, final Card card) {
         return card.getCMC() > ai.getLandsInPlay().size() + 2;
+    }
+
+    /** Transmutation Font: one token or another, for a tap. Polygraph Orb: an opponent loses life or something else. */
+    private static AiAbilityDecision choiceForUse(final Player ai, final SpellAbility sa) {
+        final boolean forTheAi = onlyManaOrTap(sa) && "You".equals(sa.getParam("Defined")) && sa.getAdditionalAbilityList("Choices").stream()
+                .allMatch(c -> c.getApi() == ApiType.Token && c.getParamOrDefault("TokenOwner", "You").equals("You"));
+        final boolean atOpponents = "Opponent".equals(sa.getParam("Defined")) && sa.getAdditionalAbilityList("Choices").stream()
+                .allMatch(c -> c.getApi() == ApiType.LoseLife || c.getApi() == ApiType.DealDamage);
+        return !forTheAi && !atOpponents ? null : whenIdle(ai, sa) ? yes() : no(AiPlayDecision.AnotherTime);
+    }
+
+    /** The token it has fewest of, or null when the choice is not between tokens. */
+    public static SpellAbility rarestToken(final Player ai, final SpellAbility sa, final List<SpellAbility> choices) {
+        if (!AiController.fixesCastVetoes(ai) || !sa.isActivatedAbility() || choices.stream().anyMatch(c -> c.getApi() != ApiType.Token)) {
+            return null;
+        }
+        SpellAbility best = null;
+        long fewest = Long.MAX_VALUE;
+        for (final SpellAbility c : choices) {
+            final String script = c.getParamOrDefault("TokenScript", "");
+            final long have = ai.getCardsIn(ZoneType.Battlefield).stream().filter(t -> t.isToken() && StreamSupport.stream(t.getType().getSubtypes().spliterator(), false)
+                    .anyMatch(s -> script.contains(s.toLowerCase(Locale.ROOT)))).count();
+            if (have < fewest) {
+                best = c;
+                fewest = have;
+            }
+        }
+        return best;
     }
 
     // -- from the hand -----------------------------------------------------------------------

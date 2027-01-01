@@ -120,6 +120,10 @@ public class ChooseGenericAi extends SpellAbilityAi {
             if (harvest != null) {
                 return harvest;
             }
+            final SpellAbility token = AbilityPlans.rarestToken(player, sa, spells);
+            if (token != null) {
+                return token;
+            }
             final SpellAbility robbery = SpellPlans.discardOrLand(player, spells);
             if (robbery != null) {
                 return robbery;
