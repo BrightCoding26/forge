@@ -73,6 +73,9 @@ final class TurnPlan {
         if (now.isBefore(PhaseType.MAIN1)) {
             return price(ai, sa) > 0 && !belongsBeforeTheDraw(sa);
         }
+        if (AttackDiscount.needsTheManaOf(ai, sa, price(ai, sa))) {
+            return true;
+        }
         if (now == PhaseType.COMBAT_BEGIN || now == PhaseType.COMBAT_DECLARE_ATTACKERS || now == PhaseType.COMBAT_DAMAGE || now == PhaseType.COMBAT_END) {
             if (!sa.isActivatedAbility()) {
                 return false;

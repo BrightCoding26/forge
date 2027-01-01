@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.ai.AttackDiscount;
 import forge.ai.AiAbilityDecision;
 import forge.ai.AiCardMemory;
 import forge.ai.AiController;
@@ -48,6 +49,10 @@ public class PermanentNoncreatureAi extends PermanentAi {
         final Card card = sa.getHostCard();
         if (card.hasKeyword(Keyword.FLASH) && !sa.isCastFromPlayEffect() && AiController.fixesCastVetoes(ai)
                 && AiProfileUtil.getBoolProperty(ai, AiProps.FLASH_ENABLE_ADVANCED_LOGIC)) {
+            final Boolean inTheAttack = AttackDiscount.has(card) ? AttackDiscount.isMoment(ai, card) : null;
+            if (inTheAttack != null) {
+                return inTheAttack;
+            }
             final boolean noFogPlan = AiCardMemory.isMemorySetEmpty(ai, AiCardMemory.MemorySet.CHOSEN_FOG_EFFECT);
             if (PermanentCreatureAi.doAdvancedFlashLogic(card, ai, sa)) {
                 if (!ph.isPlayerTurn(ai) && noFogPlan) {

@@ -1142,7 +1142,9 @@ public class AttachAi extends SpellAbilityAi {
             }
             o = attachToPlayerAIPreferences(sa.getActivatingPlayer(), sa, mandatory, targetable);
         } else {
-            o = attachToCardAIPreferences(sa.getActivatingPlayer(), sa, mandatory);
+            final Player ai = sa.getActivatingPlayer();
+            final Card wearer = AiController.fixesCastVetoes(ai) && AttackDiscount.has(sa.getHostCard()) ? AttackDiscount.wearer(ai, sa) : null;
+            o = wearer != null ? wearer : attachToCardAIPreferences(ai, sa, mandatory);
         }
 
         if (o == null) {
