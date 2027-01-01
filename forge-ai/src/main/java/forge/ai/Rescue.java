@@ -49,7 +49,9 @@ final class Rescue {
             return null;
         }
         final CardCollection lost = lost(ai, top);
-        lost.removeIf(c -> !sa.isActivatedAbility() && !c.isCommander() && Trade.value(c) < WORTH_A_CARD);
+        final boolean givesItself = ComputerUtilCost.isSacrificeSelfCost(sa.getPayCosts());
+        lost.removeIf(c -> givesItself ? c == sa.getHostCard() || sa.getHostCard().isCommander() || Trade.value(c) < Trade.value(sa.getHostCard()) + 30
+                : !sa.isActivatedAbility() && !c.isCommander() && Trade.value(c) < WORTH_A_CARD);
         if (lost.isEmpty()) {
             return null;
         }
@@ -115,7 +117,7 @@ final class Rescue {
 
     private static boolean costsTooMuch(final Player ai, final SpellAbility sa) {
         final CostPayLife life = sa.getPayCosts().getCostPartByType(CostPayLife.class);
-        return sa.getPayCosts().hasSpecificCostType(CostSacrifice.class) || life != null && life.getAbilityAmount(sa) > ai.getLife() / 4;
+        return sa.getPayCosts().hasSpecificCostType(CostSacrifice.class) && !ComputerUtilCost.isSacrificeSelfCost(sa.getPayCosts()) || life != null && life.getAbilityAmount(sa) > ai.getLife() / 4;
     }
 
     // -- what is in danger -------------------------------------------------------------------
