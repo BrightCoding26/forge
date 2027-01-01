@@ -1,7 +1,9 @@
 package forge.ai;
 
+import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.card.CardLists;
 import forge.game.combat.Combat;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseHandler;
@@ -30,7 +32,57 @@ public final class Overlooked {
         if (sa.getApi() == ApiType.ChangeZoneAll && "Settle the Wreckage".equals(sa.getHostCard().getName())) {
             return settle(ai, sa);
         }
+        if (sa.getApi() == ApiType.Sacrifice && tradesLandsForMore(sa)) {
+            return landsForMore(ai, sa);
+        }
+        if (sa.getApi() == ApiType.Token && "X".equals(sa.getParam("TokenAmount")) && sa.costHasManaX() && sa.getHostCard().isInstant()
+                && !sa.usesTargeting() && "Count$xPaid".equals(sa.getSVar("X"))) {
+            return crowd(ai, sa);
+        }
         return null;
+    }
+
+    /** Roiling Regrowth, Entish Restoration, Planar Engineering: "sacrifice a land, search for two basic lands". */
+    private static boolean tradesLandsForMore(final SpellAbility sa) {
+        final SpellAbility search = sa.getSubAbility();
+        return "You".equals(sa.getParam("Defined")) && "Land".equals(sa.getParam("SacValid")) && !sa.hasParam("Optional") && search != null
+                && search.getApi() == ApiType.ChangeZone && "Library".equals(search.getParam("Origin")) && "Battlefield".equals(search.getParam("Destination"));
+    }
+
+    /**
+     * The AI waited for a tapped basic land to give up, and so, with just enough lands for the spell, never cast it. The lands
+     * that pay for it are tapped by the time one of them has to go.
+     */
+    private static AiAbilityDecision landsForMore(final Player ai, final SpellAbility sa) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final Card host = sa.getHostCard();
+        final SpellAbility search = sa.getSubAbility();
+        final int given = AbilityUtils.calculateAmount(host, sa.getParamOrDefault("Amount", "1"), sa);
+        final int found = Math.min(AbilityUtils.calculateAmount(host, search.getParamOrDefault("ChangeNum", "1"), search),
+                CardLists.getValidCards(ai.getCardsIn(ZoneType.Library), search.getParamOrDefault("ChangeType", "Land"), ai, host, sa).size());
+        final int lands = ai.getLandsInPlay().size();
+        if (found <= given || lands < given) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final boolean landfall = ai.getCardsIn(ZoneType.Battlefield).anyMatch(c -> c.getTriggers().anyMatch(
+                t -> t.getParamOrDefault("TriggerDescription", "").startsWith("Landfall")));
+        if (!landfall && lands >= 8 || !ai.getGame().getStack().isEmpty()) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final boolean now = ph.is(PhaseType.MAIN2, ai) || landfall && ph.is(PhaseType.MAIN1, ai)
+                || host.isInstant() && ph.is(PhaseType.END_OF_TURN) && !ph.isPlayerTurn(ai);
+        return now ? yes() : no(AiPlayDecision.AnotherTime);
+    }
+
+    /**
+     * March of the Multitudes, Secure the Wastes: best in the opponent's end step, but the AI hardly ever has mana left by then.
+     * A whole turn's mana for a crowd in its own second main phase beats holding the card.
+     */
+    private static AiAbilityDecision crowd(final Player ai, final SpellAbility sa) {
+        if (!ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai) || !ai.getGame().getStack().isEmpty()) {
+            return null;
+        }
+        return ComputerUtilCost.setMaxXValue(sa, ai, false) >= (heldTooLong(ai, sa.getHostCard(), 6) ? 3 : 4) ? yes() : null;
     }
 
     /** Explore without a land in hand still draws a card for two mana. */
