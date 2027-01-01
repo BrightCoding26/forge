@@ -186,6 +186,11 @@ public final class LostTrigger {
                 && "P1P1".equals(sa.getParam("CounterType"));
     }
 
+    /** The body alone is worth the mana. */
+    static boolean isGoodBody(final Card card) {
+        return card.isCreature() && goodWithoutIt(card, null);
+    }
+
     /** A creature with a body worth its mana, or a permanent that does something besides entering. */
     private static boolean goodWithoutIt(final Card card, final Trigger trigger) {
         final int cmc = card.getCMC();

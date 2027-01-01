@@ -1,5 +1,6 @@
 package forge.ai;
 
+import forge.game.card.CardLists;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -70,7 +71,7 @@ final class TurnPlan {
         }
         final List<SpellAbility> waiting = new ArrayList<>();
         for (final SpellAbility other : all) {
-            if (isPermanentInHand(other) && !turnedDown.contains(other.getHostCard().getId()) && !other.getHostCard().equals(sa.getHostCard())
+            if (isPermanentInHand(ai, other) && !turnedDown.contains(other.getHostCard().getId()) && !other.getHostCard().equals(sa.getHostCard())
                     && waiting.stream().noneMatch(w -> w.getHostCard().equals(other.getHostCard()))) {
                 other.setActivatingPlayer(ai);
                 waiting.add(other);
@@ -119,10 +120,26 @@ final class TurnPlan {
         return ComputerUtilMana.calculateManaCost(cost, sa, ai, true, 0, false).getConvertedManaCost();
     }
 
-    private static boolean isPermanentInHand(final SpellAbility sa) {
+    /** A permanent, or a sorcery that makes one or brings one back: Zombify for Gray Merchant waited behind Rogue's Passage. */
+    private static boolean isPermanentInHand(final Player ai, final SpellAbility sa) {
         final Card host = sa.getHostCard();
-        return sa.isSpell() && host != null && (host.isInZone(ZoneType.Hand) || host.isInZone(ZoneType.Command)) && host.isPermanent() && !host.isLand()
-                && !host.isAura() && !sa.isCastFaceDown() && !sa.costHasManaX() && !host.hasKeyword(Keyword.FLASH);
+        if (!sa.isSpell() || host == null || !host.isInZone(ZoneType.Hand) && !host.isInZone(ZoneType.Command) || sa.isCastFaceDown() || sa.costHasManaX()) {
+            return false;
+        }
+        if (host.isPermanent()) {
+            return !host.isLand() && !host.isAura() && !host.hasKeyword(Keyword.FLASH);
+        }
+        if (!host.isSorcery()) {
+            return false;
+        }
+        if (sa.getApi() == ApiType.Token) {
+            return !sa.usesTargeting() && !sa.hasParam("AILogic");
+        }
+        if (sa.getApi() != ApiType.ChangeZone || !"Graveyard".equals(sa.getParam("Origin")) || !"Battlefield".equals(sa.getParam("Destination")) || !sa.usesTargeting()) {
+            return false;
+        }
+        sa.setActivatingPlayer(ai);
+        return CardLists.getTargetableCards(ai.getGame().getCardsIn(ZoneType.Graveyard), sa).anyMatch(c -> c.getCMC() >= price(ai, sa));
     }
 
     /**
