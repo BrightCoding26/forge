@@ -16,6 +16,7 @@ import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CounterEnumType;
+import forge.game.combat.Combat;
 import forge.game.cost.CostPayLife;
 import forge.game.cost.CostSacrifice;
 import forge.game.keyword.Keyword;
@@ -55,8 +56,11 @@ final class Rescue {
             return null;
         }
         if (ai.getGame().getStack().isEmpty()) {
-            return isOnlyACounter(sa) && !ai.getGame().getPhaseHandler().inCombat() && ai.getCardsIn(ZoneType.Hand).size() < ai.getMaxHandSize()
-                    ? TaughtCards.no(AiPlayDecision.AnotherTime) : null; // it is worth more than its counter: it waits for a spell or a fight
+            if (!isOnlyACounter(sa) || ai.getCardsIn(ZoneType.Hand).size() >= ai.getMaxHandSize()) {
+                return null;
+            }
+            // it is worth more than its counter: it waits for a spell or a fight
+            return ai.getGame().getPhaseHandler().inCombat() ? counterInAFight(ai, sa) : TaughtCards.no(AiPlayDecision.AnotherTime);
         }
         final SpellAbility first = ai.getGame().getStack().peekAbility();
         final SpellAbility top = first != null && first.isWrapper() ? ((WrappedAbility) first).getWrappedAbility() : first;
@@ -251,6 +255,42 @@ final class Rescue {
     private static boolean isOnlyACounter(final SpellAbility sa) {
         return sa.isSpell() && sa.getApi() == ApiType.PutCounter && "P1P1".equals(sa.getParam("CounterType")) && sa.getHostCard().isInstant()
                 && "1".equals(sa.getParamOrDefault("CounterNum", "1")) && !sa.isKicked();
+    }
+
+    /**
+     * The AI gave the counter to an attacker that nobody blocked: one more damage for Snakeskin Veil, and none at all for
+     * Slip Out the Back, which takes the attacker out of the combat.
+     */
+    private static AiAbilityDecision counterInAFight(final Player ai, final SpellAbility sa) {
+        final Combat combat = ai.getGame().getCombat();
+        boolean phases = false;
+        for (SpellAbility part = sa.getSubAbility(); part != null; part = part.getSubAbility()) {
+            phases |= part.getApi() == ApiType.Phases;
+        }
+        final CardCollection own = CardLists.getTargetableCards(ai.getCreaturesInPlay(), sa);
+        own.sort(Comparator.comparingInt((Card c) -> c.isCommander() ? -1000 : -Trade.value(c)).thenComparingInt(Card::getId));
+        final CardCollection dying = Threatened.among(ai, null, own);
+        for (final Card c : own) {
+            final boolean fights = combat != null && (combat.isAttacking(c) && !combat.getBlockers(c).isEmpty() || combat.isBlocking(c));
+            if (fights && (c.isCommander() || Trade.value(c) >= WORTH_A_CARD)
+                    && (phases ? dying.contains(c) : ComputerUtilCard.shouldPumpCard(ai, sa, c, 1, 1, new ArrayList<>())) && aimAt(sa, sa, c)) {
+                return TaughtCards.yes();
+            }
+        }
+        if (!phases && combat != null && combat.getAttackingPlayer() == ai && ai.getGame().getPhaseHandler().is(PhaseType.COMBAT_DECLARE_BLOCKERS)) {
+            for (final Player p : ai.getOpponents()) {
+                final List<Card> through = new ArrayList<>();
+                combat.getAttackersOf(p).forEach(a -> {
+                    if (combat.getBlockers(a).isEmpty()) {
+                        through.add(a);
+                    }
+                });
+                if (!through.isEmpty() && ComputerUtilCombat.sumDamageIfUnblocked(through, p) + 1 == p.getLife() && aimAt(sa, sa, through.get(0))) {
+                    return TaughtCards.yes(); // the last point of damage
+                }
+            }
+        }
+        return TaughtCards.no(AiPlayDecision.AnotherTime);
     }
 
     private static boolean costsTooMuch(final Player ai, final SpellAbility sa) {
