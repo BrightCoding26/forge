@@ -268,7 +268,7 @@ public final class ManaSacrifice {
 
     private static boolean isComboPiece(final Player ai, final Card host) {
         if (ai.getController() instanceof PlayerControllerAi) {
-            final AiController brain = ((PlayerControllerAi) ai.getController()).getAi();
+            final AiController brain = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
             return brain.deckPlan(ai).combos.isKeyCard(host) || brain.deckPlan(ai).commander.isKeyCard(host);
         }
         return false;

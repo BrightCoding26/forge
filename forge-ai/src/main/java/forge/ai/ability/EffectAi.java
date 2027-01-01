@@ -168,7 +168,7 @@ public class EffectAi extends SpellAbilityAi {
                     }
                 }
             } else if (logic.equals("WillCastCreature") && ai.isAI()) {
-                AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+                AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
                 SpellAbility saCreature = aic.predictSpellToCastInMain2(ApiType.PermanentNoncreature);
                 randomReturn = saCreature != null;
             } else if (logic.equals("Always")) {

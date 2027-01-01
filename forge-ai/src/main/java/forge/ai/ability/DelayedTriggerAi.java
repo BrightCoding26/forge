@@ -28,7 +28,7 @@ public class DelayedTriggerAi extends SpellAbilityAi {
         if (trigsa instanceof AbilitySub) {
             return SpellApiToAi.Converter.get(trigsa).chkDrawbackWithSubs(ai, (AbilitySub)trigsa);
         }
-        AiPlayDecision decision = ((PlayerControllerAi)ai.getController()).getAi().canPlaySa(trigsa);
+        AiPlayDecision decision = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(trigsa);
         if (decision == AiPlayDecision.WillPlay) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
@@ -42,7 +42,7 @@ public class DelayedTriggerAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
-        AiController aic = ((PlayerControllerAi)ai.getController()).getAi();
+        AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         trigsa.setActivatingPlayer(ai);
 
         if (!sa.hasParam("OptionalDecider")) {
@@ -82,7 +82,7 @@ public class DelayedTriggerAi extends SpellAbilityAi {
                     if (!ab.canPlay()) {
                         continue;
                     }
-                    AiPlayDecision decision = ((PlayerControllerAi)ai.getController()).getAi().canPlaySa(ab);
+                    AiPlayDecision decision = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(ab);
                     // see if we can pay both for this spell and for the Effect spell we're considering
                     if (decision == AiPlayDecision.WillPlay || decision == AiPlayDecision.WaitForMain2) {
                         ManaCost costAb = ab.getPayCosts().getTotalMana();
@@ -122,7 +122,7 @@ public class DelayedTriggerAi extends SpellAbilityAi {
                     if (!ab.canPlay()) {
                         continue;
                     }
-                    AiPlayDecision decision = ((PlayerControllerAi) ai.getController()).getAi().canPlaySa(ab);
+                    AiPlayDecision decision = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(ab);
                     if (decision == AiPlayDecision.WillPlay || decision == AiPlayDecision.WaitForMain2) {
                         if (ComputerUtilMana.canPayManaCost(ab, ai, 0, true)) {
                             return true;
@@ -163,7 +163,7 @@ public class DelayedTriggerAi extends SpellAbilityAi {
         }
         trigsa.setActivatingPlayer(ai);
 
-        AiPlayDecision decision = ((PlayerControllerAi)ai.getController()).getAi().canPlaySa(trigsa);
+        AiPlayDecision decision = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(trigsa);
         if (decision == AiPlayDecision.WillPlay) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }

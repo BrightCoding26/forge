@@ -2097,7 +2097,7 @@ public final class FlatMonteCarloPicker {
             mapped.put(c, d);
         }
         simCombat.clearAttackers();
-        ((PlayerControllerAi) simAi.getController()).getAi().setAttackOverride(mapped);
+        (forge.ai.PlayerControllerAi.own(simAi.getController())).getAi().setAttackOverride(mapped);
         ph.devDeclareAttackers();
         if (!simGame.isGameOver()) {
             ph.devAdvanceToPhase(PhaseType.MAIN2, () -> GameSimulator.resolveStack(simGame, simAi.getWeakestOpponent()));
@@ -3140,7 +3140,7 @@ public final class FlatMonteCarloPicker {
         if (!(simAi.getController() instanceof PlayerControllerAi)) {
             return;
         }
-        final PlayerControllerAi pc = (PlayerControllerAi) simAi.getController();
+        final PlayerControllerAi pc = forge.ai.PlayerControllerAi.own(simAi.getController());
         for (int i = 0; i < maxPlays && !simGame.isGameOver() && !simGame.getStack().isEmpty(); i++) {
             AITimeoutTracker.check();
             checkRolloutDeadline();
@@ -3237,7 +3237,7 @@ public final class FlatMonteCarloPicker {
             }
             AITimeoutTracker.check();
             checkRolloutDeadline();
-            final PlayerControllerAi pc = (PlayerControllerAi) p.getController();
+            final PlayerControllerAi pc = forge.ai.PlayerControllerAi.own(p.getController());
             final List<SpellAbility> answer = pc.chooseSpellAbilityToPlay();
             if (answer == null || answer.isEmpty() || answer.get(0).isLandAbility()) {
                 continue;
@@ -3264,7 +3264,7 @@ public final class FlatMonteCarloPicker {
         if (!(simAi.getController() instanceof PlayerControllerAi)) {
             return;
         }
-        final PlayerControllerAi pc = (PlayerControllerAi) simAi.getController();
+        final PlayerControllerAi pc = forge.ai.PlayerControllerAi.own(simAi.getController());
         for (int i = 0; i < maxPlays && !simGame.isGameOver(); i++) {
             AITimeoutTracker.check();
             checkRolloutDeadline();
@@ -3283,7 +3283,7 @@ public final class FlatMonteCarloPicker {
         if (!(simAi.getController() instanceof PlayerControllerAi)) {
             return;
         }
-        final PlayerControllerAi pc = (PlayerControllerAi) simAi.getController();
+        final PlayerControllerAi pc = forge.ai.PlayerControllerAi.own(simAi.getController());
         for (int i = 0; i < maxPlays && !simGame.isGameOver(); i++) {
             AITimeoutTracker.check();
             checkRolloutDeadline();

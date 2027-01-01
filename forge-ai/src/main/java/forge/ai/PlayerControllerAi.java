@@ -69,6 +69,27 @@ public class PlayerControllerAi extends PlayerController {
     /** Snapshot the whole game before a targeted AI cast so it can be taken back. Heavy on memory, so off. */
     public static final boolean AI_ROLLBACK = false;
 
+    private static final java.util.concurrent.ConcurrentMap<Player, PlayerControllerAi> SHADOWS = new com.google.common.collect.MapMaker().weakKeys().makeMap();
+
+    /** Duel build: the other AI's player seen through this AI's eyes. */
+    public static PlayerControllerAi own(final forge.game.player.PlayerController c) {
+        if (c == null || c instanceof PlayerControllerAi) {
+            return (PlayerControllerAi) c;
+        }
+        // Each one holds its whole game, so let go of finished games: one process may play hundreds.
+        if (!SHADOWS.containsKey(c.getPlayer())) {
+            SHADOWS.keySet().removeIf(q -> q.getGame() == null || q.getGame().isGameOver());
+        }
+        return SHADOWS.computeIfAbsent(c.getPlayer(), q -> {
+            final LobbyPlayerAi me = new LobbyPlayerAi(q.getName(), null);
+            me.setAiProfile("Reckless");
+            final PlayerControllerAi shadow = new PlayerControllerAi(q.getGame(), q, me);
+            shadow.getAi().setFixCastVetoes(true);
+            shadow.getAi().setPlayUnsupportedCards(true);
+            return shadow;
+        });
+    }
+
     public PlayerControllerAi(Game game, Player p, LobbyPlayer lp) {
         super(game, p, lp);
 

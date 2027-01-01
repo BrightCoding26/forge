@@ -1369,7 +1369,7 @@ public class AiBlockController {
         int aiCreatureCount = 0;
         int oppCreatureCount = 0;
         if (ai.getController().isAI()) {
-            AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+            AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
             // simulation must get same results or it may crash
             if (!aic.usesFullSimulation()) {
                 enableRandomTrades = aic.getBoolProperty(AiProps.ENABLE_RANDOM_FAVORABLE_TRADES_ON_BLOCK);

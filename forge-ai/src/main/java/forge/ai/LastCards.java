@@ -580,7 +580,7 @@ public final class LastCards {
                 || play.getConditions() != null && !play.getConditions().areMet(play)) {
             return null;
         }
-        final AiController brain = ((PlayerControllerAi) ai.getController()).getAi();
+        final AiController brain = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         final Predicate<SpellAbility> valid = SpellAbilityPredicates.isValid(play.getParam("ValidSA").split(","), ai, sa.getHostCard(), play);
         Card best = null;
         int most = 0;

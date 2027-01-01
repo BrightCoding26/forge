@@ -44,7 +44,7 @@ public class LearnAi extends SpellAbilityAi {
         hand.remove(sa.getHostCard()); // this card will be used in the process, don't consider it for discard
 
         CardCollection lessons = CardLists.getType(sideboard, "Lesson");
-        CardCollection goodDiscards = ((PlayerControllerAi)ai.getController()).getAi().getCardsToDiscard(1, 1, hand, sa);
+        CardCollection goodDiscards = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getCardsToDiscard(1, 1, hand, sa);
 
         if (!lessons.isEmpty()) {
             return ComputerUtilCard.getBestAI(lessons);

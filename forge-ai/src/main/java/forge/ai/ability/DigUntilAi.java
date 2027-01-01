@@ -26,10 +26,10 @@ public class DigUntilAi extends SpellAbilityAi {
         return sa.getHostCard() != null
                 && AiCardLists.has(AiCardLists.Role.SELF_MILL_OUTLET, sa.getHostCard())
                 && ai.getController() instanceof PlayerControllerAi
-                && ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos
+                && (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai).combos
                         .has(ComboPlan.Kind.LIBRARY_OUT)
                 // and only while the winner can follow the mill: without Thassa's Oracle the deck just loses its library
-                && ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos.libraryOutSelfMillSafe(ai);
+                && (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai).combos.libraryOutSelfMillSafe(ai);
     }
 
     @Override

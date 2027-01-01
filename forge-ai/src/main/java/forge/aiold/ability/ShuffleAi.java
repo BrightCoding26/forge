@@ -1,0 +1,77 @@
+package forge.aiold.ability;
+
+import forge.aiold.AiAbilityDecision;
+import forge.aiold.AiPlayDecision;
+import forge.aiold.AiController;
+import forge.aiold.SpellAbilityAi;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.ability.ApiType;
+import forge.game.player.PlayerActionConfirmMode;
+import forge.game.spellability.SpellAbility;
+
+import java.util.Map;
+
+public class ShuffleAi extends SpellAbilityAi {
+
+    @Override
+    protected AiAbilityDecision canPlay(Player aiPlayer, SpellAbility sa) {
+        // TODO Does the AI know what's on top of the deck and is it something useful?
+
+        String logic = sa.getParamOrDefault("AILogic", "");
+        if (logic.equals("Always")) {
+            // We may want to play this for the subability, e.g. Mind's Desire
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        if (logic.equals("OwnMain2")) {
+            if (aiPlayer.getGame().getPhaseHandler().is(PhaseType.MAIN2, aiPlayer)) {
+                // We may want to play this for the subability, e.g. Mind's Desire
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+            return new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
+        }
+
+        // not really sure when the compy would use this; maybe only after a human
+        // deliberately put a card on top of their library
+        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    @Override
+    public AiAbilityDecision chkDrawback(Player aiPlayer, SpellAbility sa) {
+        return shuffleTargetAI(sa);
+    }
+
+    /** The shuffle only opens an effect that digs for a card (Q, Stacking the Deck). */
+    private static boolean opensADig(final Player ai, final SpellAbility sa) {
+        return sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.DigUntil
+                && AiController.fixesCastVetoes(ai);
+    }
+
+    private AiAbilityDecision shuffleTargetAI(final SpellAbility sa) {
+        /*
+         *  Shuffle at the end of some other effect where we'd usually shuffle
+         *  inside that effect, but can't for some reason.
+         */
+        if (sa.getParent() != null) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    @Override
+    protected AiAbilityDecision doTriggerNoCost(Player aiPlayer, SpellAbility sa, boolean mandatory) {
+        if (mandatory) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        if (opensADig(aiPlayer, sa)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        return shuffleTargetAI(sa);
+    }  
+
+    @Override
+    public boolean confirmAction(Player player, SpellAbility sa, PlayerActionConfirmMode mode, String message, Map<String, Object> params) {
+        // ai could analyze parameter denoting the player to shuffle
+        return true;
+    }
+}

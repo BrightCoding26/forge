@@ -221,7 +221,7 @@ public class ManaAi extends SpellAbilityAi {
                 continue;
             }
             testSaNoCost.setActivatingPlayer(ai);
-            if (((PlayerControllerAi)ai.getController()).getAi().canPlaySa(testSaNoCost) == AiPlayDecision.WillPlay) {
+            if ((forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(testSaNoCost) == AiPlayDecision.WillPlay) {
                 if (testSa.getHostCard().isPermanent() && !testSa.getHostCard().hasKeyword(Keyword.HASTE)
                     && !ai.getGame().getPhaseHandler().is(PhaseType.MAIN2)) {
                     // AI will waste a ritual in Main 1 unless the casted permanent is a haste creature

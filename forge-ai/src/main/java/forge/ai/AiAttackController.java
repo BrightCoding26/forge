@@ -864,7 +864,7 @@ public class AiAttackController {
             boolean playAggro = false;
             boolean pilotsNonAggroDeck = false;
             if (ai.getController().isAI()) {
-                PlayerControllerAi aic = ((PlayerControllerAi) ai.getController());
+                PlayerControllerAi aic = (forge.ai.PlayerControllerAi.own(ai.getController()));
                 pilotsNonAggroDeck = aic.pilotsNonAggroDeck();
                 playAggro = !pilotsNonAggroDeck || aic.getAi().getBoolProperty(AiProps.PLAY_AGGRO);
             }
@@ -1406,7 +1406,7 @@ public class AiAttackController {
             boolean predictEvasion = false;
             boolean simAI = false;
             if (ai.getController().isAI()) {
-                AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+                AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
                 simAI = aic.usesFullSimulation();
                 if (!simAI) {
                     playAggro = aic.getBoolProperty(AiProps.PLAY_AGGRO);
@@ -2028,7 +2028,7 @@ public class AiAttackController {
                         // Check if maybe we are too reckless in adding this attacker
                         if (canKillAllDangerous) {
                             boolean avoidAttackingIntoBlock = ai.getController().isAI()
-                                    && ((PlayerControllerAi) ai.getController()).getAi().getBoolProperty(AiProps.TRY_TO_AVOID_ATTACKING_INTO_CERTAIN_BLOCK);
+                                    && (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getBoolProperty(AiProps.TRY_TO_AVOID_ATTACKING_INTO_CERTAIN_BLOCK);
                             boolean attackerWillDie = defPower >= attacker.getNetToughness();
                             boolean uselessAttack = !hasCombatEffect && !hasAttackEffect;
                             boolean noContributionToAttack = attackers.size() <= defenders.size() || attacker.getNetCombatDamage() <= 0;
@@ -2821,7 +2821,7 @@ public class AiAttackController {
                         }
                         sa = t.ensureAbility();
                         if (c.getController().isAI()) {
-                            PlayerControllerAi aic = ((PlayerControllerAi) c.getController().getController());
+                            PlayerControllerAi aic = (forge.ai.PlayerControllerAi.own(c.getController().getController()));
                             sa.setActivatingPlayer(c.getController());
                             if (!aic.getAi().doTrigger(sa, false)) {
                                 missTarget = true;

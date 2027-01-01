@@ -1610,7 +1610,7 @@ public class AttachAi extends SpellAbilityAi {
         }
         Card c = attachGeneralAI(aiPlayer, sa, prefList, mandatory, attachSource, logic);
 
-        AiController aic = ((PlayerControllerAi)aiPlayer.getController()).getAi();
+        AiController aic = (forge.ai.PlayerControllerAi.own(aiPlayer.getController())).getAi();
         if (c != null && attachSource.isEquipment()
                 && attachSource.isEquipping()
                 && attachSource.getEquipping().getController() == aiPlayer) {

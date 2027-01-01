@@ -110,7 +110,7 @@ public class CopySpellAbilityAi extends SpellAbilityAi {
                     }
                     JUDGING.set(depth + 1);
                     try {
-                        decision = ((PlayerControllerAi) aiPlayer.getController()).getAi().canPlayFromEffectAI((Spell) topCopy, false, true);
+                        decision = (forge.ai.PlayerControllerAi.own(aiPlayer.getController())).getAi().canPlayFromEffectAI((Spell) topCopy, false, true);
                     } finally {
                         JUDGING.set(depth);
                     }

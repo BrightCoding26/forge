@@ -66,7 +66,7 @@ public final class AttackDiscount {
 
     private static CardCollectionView attackers(final Player ai) {
         final Combat combat = ai.getGame().getPhaseHandler().inCombat() ? ai.getGame().getCombat() : null;
-        final Combat used = combat != null && !combat.getAttackers().isEmpty() ? combat : ((PlayerControllerAi) ai.getController()).getAi().getPredictedCombat();
+        final Combat used = combat != null && !combat.getAttackers().isEmpty() ? combat : (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getPredictedCombat();
         return used == null ? null : used.getAttackers();
     }
 

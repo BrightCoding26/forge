@@ -500,7 +500,7 @@ public final class OddJobs {
             for (final SpellAbility other : c.getSpellAbilities()) {
                 other.setActivatingPlayer(ai);
                 if (other.isSpell() && other.getApi() != ApiType.DelayedTrigger && other.getApi() != ApiType.Mana && other.canPlay()
-                        && ((PlayerControllerAi) ai.getController()).getAi().canPlaySa(other) == AiPlayDecision.WillPlay) {
+                        && (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(other) == AiPlayDecision.WillPlay) {
                     most = c.getCMC() * (mana - c.getCMC());
                     x = mana - c.getCMC();
                 }

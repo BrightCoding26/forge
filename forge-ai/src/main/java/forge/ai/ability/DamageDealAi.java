@@ -283,7 +283,7 @@ public class DamageDealAi extends DamageAiBase {
             } else {
                 // we are about to decide to play this damage spell; if there's something chained to it, reserve mana for
                 // the second spell so we don't misplay
-                AiController aic = ((PlayerControllerAi)ai.getController()).getAi();
+                AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
                 aic.reserveManaSourcesForNextSpell(chainDmg.getKey(), sa);
             }
         } else if (!damageTargetAI(ai, sa, dmg, false)) {
@@ -519,7 +519,7 @@ public class DamageDealAi extends DamageAiBase {
             return false;
         }
         final int triggers = Math.max(1,
-                ((PlayerControllerAi) ai.getController()).getAi().getSimultaneousValakutDamageTriggers());
+                (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getSimultaneousValakutDamageTriggers());
         for (final Player opponent : ai.getOpponents()) {
             if (!opponent.canLoseLife() || opponent.cantLoseForZeroOrLessLife() || !sa.canTarget(opponent)) {
                 continue;
@@ -1209,7 +1209,7 @@ public class DamageDealAi extends DamageAiBase {
     public static Pair<SpellAbility, Integer> getDamagingSAToChain(Player ai, SpellAbility sa, String damage) {
         if (!ai.getController().isAI()) {
             return null; // should only work for the actual AI player
-        } else if (((PlayerControllerAi)ai.getController()).getAi().usesFullSimulation()) {
+        } else if ((forge.ai.PlayerControllerAi.own(ai.getController())).getAi().usesFullSimulation()) {
             // simulated AI shouldn't use paired decisions, it tries to find complex decisions on its own
             return null;
         }

@@ -97,7 +97,7 @@ public final class GuardedAbilities {
         if (host == null || !(ai.getController() instanceof PlayerControllerAi)) {
             return false;
         }
-        final DeckPlan plan = ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai);
+        final DeckPlan plan = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai);
         return plan.archetype == DeckPlan.Archetype.RAMP && host.getCMC() >= RAMP_PAYOFF_MIN_CMC
                 || plan.combos.isKeyCard(host) || plan.commander.isKeyCard(host);
     }

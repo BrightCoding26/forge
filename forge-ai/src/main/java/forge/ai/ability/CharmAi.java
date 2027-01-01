@@ -228,7 +228,7 @@ public class CharmAi extends SpellAbilityAi {
 
     private List<AbilitySub> chooseOptionsAi(SpellAbility sa, List<AbilitySub> choices, final Player ai, boolean isTrigger, int num, int min) {
         List<AbilitySub> chosen = Lists.newArrayList();
-        AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+        AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
 
         // TODO the AI doesn't know how to effectively handle repeated choices from CanRepeatModes yet.
         final int pawprintLimit = sa.hasParam("Pawprint") ? AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("Pawprint"), sa) : 0;
@@ -423,7 +423,7 @@ public class CharmAi extends SpellAbilityAi {
     private List<AbilitySub> chooseMultipleOptionsAi(SpellAbility sa, List<AbilitySub> choices, final Player ai, int min) {
         AbilitySub goodChoice = null;
         List<AbilitySub> chosen = Lists.newArrayList();
-        AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+        AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         for (AbilitySub sub : choices) {
             handleDependentModes(sa, chosen, sub);
             sub.setActivatingPlayer(ai);

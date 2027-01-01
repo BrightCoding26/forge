@@ -88,7 +88,7 @@ public final class TutorPlan {
 
     private static DeckPlan plan(final Player ai) {
         return ai.getController() instanceof PlayerControllerAi
-                ? ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai) : null;
+                ? (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai) : null;
     }
 
     /** The cards the deck plan wants from this tutor, or null when it knows nothing it is missing. */
