@@ -21,11 +21,23 @@ import java.util.function.Predicate;
 
 /**
  * The AI plays what costs most first, so with four lands a mana rock for three went before Swords to Plowshares, turn after
- * turn, and it died to one Adeline who carried three Equipment. A creature that wins the game in two or three more attacks,
- * and that no blocker holds, is dealt with first.
+ * turn, and it died to one Adeline who carried three Equipment. Before its creatures are cast it threw dice for the removal,
+ * and after them the mana was gone: Despark stayed in hand with three dragons on the other side. So: a creature that wins
+ * the game in two or three more attacks, and that no blocker holds, is dealt with first; and so is one that is worth more
+ * than what can't be cast this turn because of it.
  */
 final class FirstOfAll {
+    /** What has to be worth removing before anything else is done: about a 4/4, or a 3/3 that flies. */
+    private static final int WORTH_IT = 200;
+    /** The creature the removal is meant for while the AI is asked about it. The AI thinks on a thread of its own. */
+    private static final ThreadLocal<Card> AIM = new ThreadLocal<>();
+
     private FirstOfAll() {
+    }
+
+    /** {@link ComputerUtilCard#useRemovalNow} is not to throw dice for this one. */
+    static boolean isAimedAt(final Card c) {
+        return c != null && c == AIM.get();
     }
 
     /** The opposing creature that kills the AI soonest, when that is soon and nothing stands in its way. */
@@ -80,42 +92,121 @@ final class FirstOfAll {
         if (answers.isEmpty()) {
             return null;
         }
+        answers.sort(Comparator.comparingInt((SpellAbility sa) -> sa.getPayCosts().getTotalMana().getCMC()));
+        answers.forEach(sa -> sa.setActivatingPlayer(ai));
         final Card threat = threat(ai);
-        if (threat == null) {
+        if (threat != null) {
+            for (final SpellAbility sa : answers) {
+                if (aim(ai, sa, threat, accepts)) {
+                    note(ai, sa, threat, "at " + ai.getLife() + " life");
+                    return sa;
+                }
+            }
+        }
+        return worthMore(ai, answers, all, accepts);
+    }
+
+    /** The removal whose target is worth more than what has to wait for it, when something has to. */
+    private static SpellAbility worthMore(final Player ai, final List<SpellAbility> answers, final Iterable<SpellAbility> all, final Predicate<SpellAbility> accepts) {
+        final List<Card> targets = new ArrayList<>();
+        for (final Card c : ai.getOpponents().getCardsIn(ZoneType.Battlefield)) {
+            if ((c.isCreature() || c.isPlaneswalker()) && !ComputerUtilCard.isHarmlessCreature(ai, c) && worth(c) >= WORTH_IT) {
+                targets.add(c);
+            }
+        }
+        if (targets.isEmpty()) {
             return null;
         }
-        answers.sort(Comparator.comparingInt((SpellAbility sa) -> sa.getPayCosts().getTotalMana().getCMC()));
+        targets.sort(Comparator.comparingInt((Card c) -> -worth(c)).thenComparingInt(Card::getId));
+        final List<int[]> plays = new ArrayList<>();
+        final Set<Card> seen = new HashSet<>();
+        for (final SpellAbility sa : all) {
+            if (TurnPlan.isPermanentInHand(ai, sa) && seen.add(sa.getHostCard())) {
+                sa.setActivatingPlayer(ai);
+                plays.add(new int[] { TurnPlan.price(ai, sa), worth(sa.getHostCard()) });
+            }
+        }
+        final int mana = ComputerUtilMana.getAvailableManaEstimate(ai, true);
+        for (final SpellAbility sa : answers) {
+            final int price = TurnPlan.price(ai, sa);
+            if (price > mana) {
+                continue;
+            }
+            final int lost = most(plays, mana) - most(plays, mana - price);
+            int tries = 2;
+            for (final Card c : targets) {
+                if (worth(c) <= lost + 20 || tries == 0) {
+                    break;
+                }
+                if (!sa.canTarget(c)) {
+                    continue;
+                }
+                tries--;
+                if (aim(ai, sa, c, accepts)) {
+                    note(ai, sa, c, "worth " + worth(c) + ", and " + lost + " waits");
+                    return sa;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The most that these plays, each a price and a worth, are worth together for this much mana. */
+    private static int most(final List<int[]> plays, final int mana) {
+        final int[] best = new int[Math.max(0, mana) + 1];
+        for (final int[] play : plays) {
+            for (int i = best.length - 1; i >= play[0]; i--) {
+                best[i] = Math.max(best[i], best[i - play[0]] + play[1]);
+            }
+        }
+        return best[best.length - 1];
+    }
+
+    private static int worth(final Card c) {
+        if (c.isCreature()) {
+            return Trade.value(c) + (c.isInPlay() ? ComputerUtilCard.removalEffectBonus(c) : 0);
+        }
+        if (c.isPlaneswalker()) {
+            final int loyalty = c.isInPlay() ? c.getCurrentLoyalty() : Math.max(3, c.getCMC());
+            return Math.min(320, 110 + 30 * loyalty);
+        }
+        return 60 + 30 * c.getCMC();
+    }
+
+    /** Whether the AI would cast it at this creature. Then it is aimed there. */
+    private static boolean aim(final Player ai, final SpellAbility sa, final Card target, final Predicate<SpellAbility> accepts) {
+        if (!sa.canTarget(target)) {
+            return false;
+        }
         final Set<GameObject> others = new HashSet<>();
-        for (final Player p : game.getPlayers()) {
+        for (final Player p : ai.getGame().getPlayers()) {
             final CardCollectionView theirs = p.getCardsIn(ZoneType.Battlefield);
             for (final Card c : theirs) {
-                if (!c.equals(threat)) {
+                if (!c.equals(target)) {
                     others.add(c);
                 }
             }
         }
-        for (final SpellAbility sa : answers) {
-            sa.setActivatingPlayer(ai);
-            if (!sa.canTarget(threat)) {
-                continue;
-            }
-            final boolean yes;
-            try {
-                sa.setAvoidedTargets(others);
-                yes = accepts.test(sa) && sa.getTargets().contains(threat);
-            } finally {
-                sa.setAvoidedTargets(null);
-            }
-            if (yes) {
-                if (AiController.DEBUG_CAST_AI) {
-                    System.out.println("CastAiDebug: T" + ph.getTurn() + " " + ph.getPhase() + " " + ai.getName() + " first of all: " + sa.getHostCard().getName() + " for " + threat
-                            + " at " + ai.getLife() + " life");
-                }
-                return sa;
-            }
+        boolean yes = false;
+        try {
+            AIM.set(target);
+            sa.setAvoidedTargets(others);
+            yes = accepts.test(sa) && sa.getTargets().contains(target);
+        } finally {
+            AIM.remove();
+            sa.setAvoidedTargets(null);
+        }
+        if (!yes) {
             sa.resetTargets();
         }
-        return null;
+        return yes;
+    }
+
+    private static void note(final Player ai, final SpellAbility sa, final Card target, final String why) {
+        if (AiController.DEBUG_CAST_AI) {
+            final PhaseHandler ph = ai.getGame().getPhaseHandler();
+            System.out.println("CastAiDebug: T" + ph.getTurn() + " " + ph.getPhase() + " " + ai.getName() + " first of all: " + sa.getHostCard().getName() + " for " + target + " " + why);
+        }
     }
 
     private static boolean takesAway(final SpellAbility sa) {

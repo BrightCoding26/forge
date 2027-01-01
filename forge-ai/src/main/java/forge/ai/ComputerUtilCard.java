@@ -1372,7 +1372,7 @@ public class ComputerUtilCard {
         if (!sa.isSpell()) {
             return true;
         }
-        if (AiController.fixesCastVetoes(ai) && ph.isPlayerTurn(ai) && phaseType.isMain() && !destination.equals(ZoneType.Hand) && c.equals(FirstOfAll.threat(ai))) {
+        if (AiController.fixesCastVetoes(ai) && ph.isPlayerTurn(ai) && phaseType.isMain() && FirstOfAll.isAimedAt(c)) {
             return true;
         }
 

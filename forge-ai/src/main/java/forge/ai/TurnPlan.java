@@ -195,7 +195,7 @@ final class TurnPlan {
         return most;
     }
 
-    private static int price(final Player ai, final SpellAbility sa) {
+    static int price(final Player ai, final SpellAbility sa) {
         final Cost cost = sa.getPayCosts();
         if (cost == null || cost.getTotalMana() == null || cost.hasNoManaCost()) {
             return 0;
@@ -206,7 +206,7 @@ final class TurnPlan {
     }
 
     /** A permanent, or a sorcery that makes one or brings one back: Zombify for Gray Merchant waited behind Rogue's Passage. */
-    private static boolean isPermanentInHand(final Player ai, final SpellAbility sa) {
+    static boolean isPermanentInHand(final Player ai, final SpellAbility sa) {
         final Card host = sa.getHostCard();
         if (!sa.isSpell() || host == null || !host.isInZone(ZoneType.Hand) && !host.isInZone(ZoneType.Command) || sa.isCastFaceDown() || sa.costHasManaX()) {
             return false;
