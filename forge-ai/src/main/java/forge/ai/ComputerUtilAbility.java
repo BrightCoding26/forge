@@ -663,11 +663,12 @@ public class ComputerUtilAbility {
                 // try to align the scales: if priority swings in either direction extra evaluation matters less
                 s += Math.round(ComputerUtilCard.evaluateCreature(sa) / (10.5f + Math.abs(s)));
             }
-            // the commander before other plays of its cost: the deck is built around it, and it was kept waiting for one or two
-            // turns. Among creatures that are compared by what they are worth this makes up for about 45 points of it
+            // the commander before other plays of its cost: it was kept waiting for one or two turns. Among creatures that are
+            // compared by what they are worth this makes up for about 15 points and no more: with 45 it came down before better
+            // creatures, which lost more games than it won (11 to 3). It can be cast later just as well, the card in hand is one more
             commanderFirst = sa.isSpell() && host != null && host.isCommander() && host.isInZone(ZoneType.Command)
                     && host.getController() != null && AiController.fixesCastVetoes(host.getController()) ? 0 : 1;
-            score = s + (safeToEvaluateCreatures && commanderFirst == 0 ? 3 : 0);
+            score = s + (safeToEvaluateCreatures && commanderFirst == 0 ? 1 : 0);
         }
 
         @Override

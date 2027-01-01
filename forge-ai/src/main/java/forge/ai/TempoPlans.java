@@ -64,8 +64,6 @@ public final class TempoPlans {
             return finaleOfRevelation(ai, sa);
         case "Run Away Together":
             return runAwayTogether(ai, sa);
-        case "Crashing Wave":
-            return crashingWave(ai, sa);
         case "Lost in the Maze":
             return lostInTheMaze(ai, sa);
         default:
@@ -334,26 +332,6 @@ public final class TempoPlans {
                 && c.canReceiveCounters(CounterEnumType.STUN));
         out.sort(Comparator.comparingInt((Card c) -> -Trade.value(c)).thenComparingInt(Card::getId));
         return out;
-    }
-
-    /** "Tap up to X target creatures, then distribute three stun counters among tapped creatures your opponents control." */
-    private static AiAbilityDecision crashingWave(final Player ai, final SpellAbility sa) {
-        if (!quiet(ai) || !ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai)) {
-            return no(AiPlayDecision.AnotherTime);
-        }
-        final CardCollection theirs = ready(ai, sa);
-        final int x = Math.min(Math.min(3, theirs.size()), ComputerUtilCost.setMaxXValue(sa, ai, false));
-        if (x < 1 || Trade.value(theirs.getFirst()) < 160) {
-            return no(AiPlayDecision.TargetingFailed);
-        }
-        sa.setXManaCostPaid(x);
-        sa.resetTargets();
-        for (final Card c : theirs.subList(0, x)) {
-            if (sa.canTarget(c)) {
-                sa.getTargets().add(c);
-            }
-        }
-        return sa.getTargets().isEmpty() ? no(AiPlayDecision.TargetingFailed) : yes();
     }
 
     /** "When this enters, tap X target creatures. Put a stun counter on each that you don't control." Before their attack, or before a big one of its own. */

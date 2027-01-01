@@ -232,7 +232,7 @@ final class TurnPlan {
      */
     private static int leastGain(final Player ai, final SpellAbility sa) {
         final Card host = sa.getHostCard();
-        if (host == null || host.isCommander() && sa.isSpell() || sa.isManaAbility() || sa.isSpell() && !host.getManaAbilities().isEmpty()) {
+        if (host == null || sa.isManaAbility() || sa.isSpell() && !host.getManaAbilities().isEmpty()) {
             return -1;
         }
         if (sa.isSpell() && host.isEquipment() && ai.getCreaturesInPlay().isEmpty()) {
