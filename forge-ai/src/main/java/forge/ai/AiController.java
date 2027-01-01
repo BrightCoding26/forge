@@ -1811,6 +1811,9 @@ public class AiController {
                 limit = null;
                 block.completeRequiredBlocks(combat); // creatures that must block still do
             }
+            if (DEBUG_CAST_AI) {
+                noteBlocks(defender, combat);
+            }
         } finally {
             if (limit != null) {
                 AITimeoutTracker.disarm(limit);
@@ -2127,6 +2130,34 @@ public class AiController {
         if (DEBUG_CAST_AI) {
             noteStayingHome(attacker, combat);
         }
+    }
+
+    /** Trace only: the attackers that got through, and what an idle creature could have done to each: KILL (and live), WALL (live), TRADE (both die). */
+    private void noteBlocks(final Player defender, final Combat combat) {
+        final CardCollection idle = CardLists.filter(defender.getCreaturesInPlay(), b -> !combat.isBlocking(b) && !b.isTapped());
+        final StringBuilder free = new StringBuilder();
+        int through = 0;
+        for (final Card a : combat.getAttackers()) {
+            if (combat.isBlocked(a) || combat.getDefenderPlayerByAttacker(a) != defender) {
+                continue;
+            }
+            through += a.getNetCombatDamage();
+            for (final Card b : idle) {
+                if (!CombatUtil.canBlock(a, b, combat) || CombatUtil.getMinNumBlockersForAttacker(a, defender) > 1) {
+                    continue;
+                }
+                final boolean kills = ComputerUtilCombat.canDestroyAttacker(defender, a, b, combat, false);
+                final boolean dies = ComputerUtilCombat.canDestroyBlocker(defender, b, a, combat, false);
+                if (kills || !dies) {
+                    free.append(' ').append(kills ? dies ? "TRADE" : "KILL" : "WALL").append('=').append(a.getName()).append(' ').append(a.getNetPower()).append('/')
+                            .append(a.getNetToughness()).append(" v").append(ComputerUtilCard.evaluateCreature(a)).append(" by ").append(b.getName()).append(' ')
+                            .append(b.getNetPower()).append('/').append(b.getNetToughness()).append(" v").append(ComputerUtilCard.evaluateCreature(b)).append(';');
+                }
+            }
+        }
+        System.out.println("CastAiDebug: T" + game.getPhaseHandler().getTurn() + " BLOCK " + defender.getName() + " life " + defender.getLife() + " through " + through
+                + " attackers " + combat.getAttackers().size() + " blocked " + combat.getAttackers().stream().filter(combat::isBlocked).count()
+                + " idle " + idle.size() + " missed:" + free);
     }
 
     /** Trace only: the creatures that could have attacked and did not, and what could have blocked them. */
