@@ -41,6 +41,8 @@ import java.util.function.Predicate;
 public class AttachAi extends SpellAbilityAi {
     /** An Aura that belongs on the best of the AI's own permanents (see inferLogic). */
     private static final String OWN_BEST = "OwnBest";
+    /** Metamorphic Alteration: the AI's weakest creature becomes a copy of the best one there is. */
+    private static final String OWN_WORST = "OwnWorst";
     public static final String[] OPTIONAL_PARAMS = {
         "AITgts", "AITgtsStrict",
     };
@@ -822,7 +824,7 @@ public class AttachAi extends SpellAbilityAi {
             return null;
         }
         if ("Pump".equals(logic) || "Animate".equals(logic) || "Curiosity".equals(logic) || "MoveTgtAura".equals(logic)
-                || "MoveAllAuras".equals(logic) || OWN_BEST.equals(logic)) {
+                || "MoveAllAuras".equals(logic) || OWN_BEST.equals(logic) || OWN_WORST.equals(logic)) {
             return ai;
         }
         return AiAttackController.choosePreferredDefenderPlayer(ai);
@@ -1193,7 +1195,11 @@ public class AttachAi extends SpellAbilityAi {
         if (hinders) {
             return "Curse";
         }
-        if (sa.usesTargeting() && Arrays.stream(sa.getTargetRestrictions().getValidTgts()).allMatch(v -> v.contains("YouCtrl"))) {
+        if (aura.getTriggers().anyMatch(t -> t.getMode() == TriggerType.Attached && t.ensureAbility() != null
+                && t.ensureAbility().getApi() == ApiType.Clone)) {
+            return OWN_WORST;
+        }
+        if (onlyOnItsOwn(aura)) {
             return OWN_BEST;
         }
         if (aura.getTriggers().anyMatch(t -> t.getParamOrDefault("ValidPlayer", "").contains("EnchantedController")
@@ -1205,6 +1211,24 @@ public class AttachAi extends SpellAbilityAi {
             return "HighestEvaluation";
         }
         return null;
+    }
+
+    /** "Enchant artifact or creature you control": what it enchants is in the keyword, the spell itself can target any card. */
+    private static boolean onlyOnItsOwn(final Card aura) {
+        boolean own = false;
+        for (final KeywordInterface ki : aura.getKeywords(Keyword.ENCHANT)) {
+            final String[] parts = ki.getOriginal().split(":");
+            own = parts.length > 1 && Arrays.stream(parts[1].split(",")).allMatch(v -> v.contains("YouCtrl"));
+        }
+        return own;
+    }
+
+    private static Card worstToReplace(final Player ai, final List<Card> own) {
+        final Card worst = ComputerUtilCard.getWorstCreatureAI(CardLists.filter(own, Card::isCreature));
+        final Card best = ComputerUtilCard.getBestCreatureAI(CardLists.filter(ai.getGame().getCardsIn(ZoneType.Battlefield),
+                c -> c.isCreature() && (!c.getType().isLegendary() || c.getController().isOpponentOf(ai))));
+        return worst == null || best == null || worst.isCommander()
+                || ComputerUtilCard.evaluateCreature(best) < ComputerUtilCard.evaluateCreature(worst) + 80 ? null : worst;
     }
 
     private static boolean onlyBuffsEnchanted(final Card aura) {
@@ -1698,6 +1722,8 @@ public class AttachAi extends SpellAbilityAi {
             c = attachAISpecificCardPreference(sa, prefList, mandatory, attachSource);
         } else if ("HighestEvaluation".equals(logic) || OWN_BEST.equals(logic)) {
             c = attachAIHighestEvaluationPreference(prefList);
+        } else if (OWN_WORST.equals(logic)) {
+            c = worstToReplace(ai, prefList);
         }
 
         // Consider exceptional cases which break the normal evaluation rules

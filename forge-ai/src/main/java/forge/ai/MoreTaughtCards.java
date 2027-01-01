@@ -1,5 +1,9 @@
 package forge.ai;
 
+import forge.game.combat.CombatUtil;
+import forge.game.spellability.AlternativeCost;
+import forge.game.trigger.TriggerType;
+import forge.game.card.CounterType;
 import forge.ai.ability.Threatened;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
@@ -39,6 +43,12 @@ public final class MoreTaughtCards {
     }
 
     static AiAbilityDecision spell(final Player ai, final SpellAbility sa) {
+        if (sa.getAlternativeCost() == AlternativeCost.Overload) {
+            return overload(ai, sa);
+        }
+        if (sa.getHostCard().hasKeyword(Keyword.OVERLOAD) && waitsForOverload(ai, sa)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
         if (drawsForBoth(sa)) {
             return drawForBoth(ai, sa);
         }
@@ -70,11 +80,24 @@ public final class MoreTaughtCards {
         if (untapsAnother(sa)) {
             return untapAnother(ai, sa);
         }
+        if (pumpsBeforeAttack(sa)) {
+            return pumpBeforeAttack(ai, sa);
+        }
+        if (Trade.buysTokens(sa)) {
+            return Trade.goodForTokens(ai, sa) ? yes() : no(AiPlayDecision.CostNotAcceptable);
+        }
         switch (sa.getHostCard().getName()) {
         case "Golden Guardian":
             return sa.getApi() == ApiType.Fight ? goldenGuardian(ai, sa) : null;
         case "Gix, Yawgmoth Praetor":
             return sa.getApi() == ApiType.Dig ? gix(ai, sa) : null;
+        case "Gleaming Splendor":
+            return sa.getApi() == ApiType.Draw ? gleamingSplendor(ai, sa) : null;
+        case "Earthquake Dragon":
+            return sa.getApi() == ApiType.ChangeZone ? earthquakeDragon(ai, sa) : null;
+        case "Twitching Doll":
+            return sa.getApi() == ApiType.Token ? ownMain(ai) && quiet(ai) && sa.getHostCard().getCounters(CounterType.getType("NEST")) >= 3
+                    ? yes() : no(AiPlayDecision.AnotherTime) : null;
         case "Touch the Spirit Realm":
             return sa.getApi() == ApiType.ChangeZone ? briefExile(ai, sa) : null;
         case "Case of the Uneaten Feast":
@@ -103,6 +126,90 @@ public final class MoreTaughtCards {
 
     private static int mana(final SpellAbility sa) {
         return sa.getPayCosts().getTotalMana() == null ? 0 : sa.getPayCosts().getTotalMana().getCMC();
+    }
+
+    // -- overload ----------------------------------------------------------------------------
+
+    /**
+     * Cyclonic Rift, Damn, Mizzium Mortars, Winds of Abandon: with "each" in place of "target" the spell has no target, and
+     * the AI refused it for that, always. Null for the kinds that are not judged here.
+     */
+    private static AiAbilityDecision overload(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        if ("Player".equals(sa.getParam("Defined"))) {
+            // Mind Rake: each player discards two cards
+            final Player opp = ai.getWeakestOpponent();
+            final int lost = Math.min(2, ai.getCardsIn(ZoneType.Hand).size() - 1);
+            return sa.getApi() == ApiType.Discard && opp != null ? ownMain(ai) && lost < Math.min(2, opp.getCardsIn(ZoneType.Hand).size())
+                    ? yes() : no(AiPlayDecision.CantPlayAi) : null;
+        }
+        if (sa.getApi() == null || !sa.getParamOrDefault("Defined", "").startsWith("Valid")) {
+            return null;
+        }
+        final CardCollection each = AbilityUtils.getDefinedCards(host, sa.getParam("Defined"), sa);
+        switch (sa.getApi()) {
+        case ChangeZone:
+            if ("Graveyard".equals(sa.getParam("Origin"))) {
+                // Mizzix's Mastery: every instant and sorcery in the graveyard is cast again
+                each.remove(host);
+                return ownMain(ai) && quiet(ai) && each.size() >= 2 ? yes() : no(AiPlayDecision.CantPlayAi);
+            }
+            return "Battlefield".equals(sa.getParam("Origin")) ? overloadedSweep(ai, sa, each, "Hand".equals(sa.getParam("Destination"))) : null;
+        case Destroy:
+            each.removeIf(c -> !c.canBeDestroyed());
+            return overloadedSweep(ai, sa, each, false);
+        case DealDamage:
+            final int damage = AbilityUtils.calculateAmount(host, sa.getParam("NumDmg"), sa);
+            each.removeIf(c -> c.hasKeyword(Keyword.INDESTRUCTIBLE)
+                    || ComputerUtilCombat.predictDamageTo(c, damage, host, false) < ComputerUtilCombat.getDamageToKill(c, false));
+            return overloadedSweep(ai, sa, each, false);
+        case Animate:
+            if (sa.hasParam("Triggers")) {
+                // Bail Out: whoever of them is about to die comes back
+                final CardCollection lost = Threatened.among(ai, sa, CardLists.filter(each, c -> !c.isToken()));
+                return lost.size() >= 2 ? yes() : no(AiPlayDecision.AnotherTime);
+            }
+            if (!"6".equals(sa.getParam("Power"))) {
+                return null;
+            }
+            // Scale Up: each creature is a 6/4 for the attack
+            final CardCollection grown = CardLists.filter(each, c -> CombatUtil.canAttack(c) && c.getNetPower() <= 4);
+            return ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai) && quiet(ai) && grown.size() >= 3 ? yes() : no(AiPlayDecision.CantPlayAi);
+        case PutCounter:
+            return ownMain(ai) && quiet(ai) && each.size() >= 3 ? yes() : no(AiPlayDecision.CantPlayAi);
+        default:
+            return null;
+        }
+    }
+
+    private static AiAbilityDecision overloadedSweep(final Player ai, final SpellAbility sa, final CardCollection hit, final boolean comesBack) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        int gain = 0;
+        for (final Card c : hit) {
+            final int worth = c.isToken() || !comesBack ? value(c) : 2 * value(c) / 3;
+            gain += c.getController().isOpponentOf(ai) ? worth : -worth;
+        }
+        final boolean attacked = ai.getGame().getCombat() != null && !ph.isPlayerTurn(ai) && ph.is(PhaseType.COMBAT_DECLARE_ATTACKERS)
+                && ComputerUtilCombat.lifeInDanger(ai, ai.getGame().getCombat());
+        final boolean time = ownMain(ai) || (sa.getHostCard().isInstant() && (endOfTheirTurn(ai) || attacked));
+        if (!quiet(ai) || !time) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        return gain > (attacked ? 100 : TaughtCards.WORTH_A_SWEEP + 50) ? yes() : no(AiPlayDecision.CantPlayAi);
+    }
+
+    /** The plain spell would spend the card on one of them while there is mana to take them all. */
+    private static boolean waitsForOverload(final Player ai, final SpellAbility sa) {
+        for (final SpellAbility other : sa.getHostCard().getSpellAbilities()) {
+            if (other.getAlternativeCost() == AlternativeCost.Overload) {
+                other.setActivatingPlayer(ai);
+                final AiAbilityDecision all = ComputerUtilMana.canPayManaCost(other, ai, 0, false) ? overload(ai, other) : null;
+                if (all != null && all.willingToPlay()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // -- a card for both players -------------------------------------------------------------
@@ -375,6 +482,41 @@ public final class MoreTaughtCards {
                 && manaIsSpare(ai, sa, 1) ? yes() : null;
     }
 
+    // -- pumps that cannot wait for combat ----------------------------------------------------
+
+    /**
+     * Picard: "{1}, {T}: another target creature gets +X/+X until end of turn. Activate only as a sorcery". A creature that
+     * taps was kept for the attack first, and after it the pump is worth nothing.
+     */
+    private static boolean pumpsBeforeAttack(final SpellAbility sa) {
+        return sa.getApi() == ApiType.Pump && sa.usesTargeting() && !sa.isPwAbility() && !sa.isCurse() && sa.getHostCard().isCreature()
+                && sa.getRestrictions().isSorcerySpeed() && sa.getPayCosts().hasTapCost() && sa.hasParam("NumAtt")
+                && !sa.getParam("NumAtt").startsWith("-");
+    }
+
+    /** On another creature that attacks anyway, unless the one that taps would attack for more itself. */
+    private static AiAbilityDecision pumpBeforeAttack(final Player ai, final SpellAbility sa) {
+        if (!ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai) || !quiet(ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final Card host = sa.getHostCard();
+        final int power = AbilityUtils.calculateAmount(host, sa.getParam("NumAtt").replace("+", ""), sa);
+        if (power < 1 || (power < host.getNetPower() && ComputerUtilCard.doesSpecifiedCreatureAttackAI(ai, host))) {
+            return no(AiPlayDecision.CantPlayAi);
+        }
+        final CardCollection own = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c != host && c.isCreature()
+                && c.getController().equals(ai) && CombatUtil.canAttack(c) && ComputerUtilCard.doesSpecifiedCreatureAttackAI(ai, c));
+        final CardCollection evasive = CardLists.filter(own, c -> c.hasKeyword(Keyword.FLYING) || c.hasKeyword(Keyword.TRAMPLE)
+                || c.hasKeyword(Keyword.MENACE) || c.hasKeyword(Keyword.DOUBLE_STRIKE));
+        final Card best = ComputerUtilCard.getBestCreatureAI(evasive.isEmpty() ? own : evasive);
+        if (best == null) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.resetTargets();
+        sa.getTargets().add(best);
+        return yes();
+    }
+
     // -- untapping ---------------------------------------------------------------------------
 
     /** Formidable Speaker, Minamo, Saryth: "{1}, {T}: untap another target permanent". */
@@ -442,6 +584,48 @@ public final class MoreTaughtCards {
     }
 
     // -- one card each -----------------------------------------------------------------------
+
+    /** "{2}{W}: two target players each draw a card", and the opponent's second card in a turn is a Treasure for the AI. */
+    private static AiAbilityDecision gleamingSplendor(final Player ai, final SpellAbility sa) {
+        final Player opp = ai.getWeakestOpponent();
+        if (!quiet(ai) || !endOfTheirTurn(ai) || opp == null || ai.getCardsIn(ZoneType.Hand).size() > 4
+                || ai.getCardsIn(ZoneType.Library).size() < 8 || !sa.canTarget(opp) || !sa.canTarget(ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        sa.getTargets().add(ai);
+        sa.getTargets().add(opp);
+        return sa.isTargetNumberValid() ? yes() : no(AiPlayDecision.TargetingFailed);
+    }
+
+    /** "{2}{G}, sacrifice a land: return this from your graveyard to your hand", once it could be cast from there. */
+    private static AiAbilityDecision earthquakeDragon(final Player ai, final SpellAbility sa) {
+        int price = sa.getHostCard().getCMC();
+        for (final Card c : ai.getCreaturesInPlay()) {
+            price -= c.getType().hasCreatureType("Dragon") ? c.getCMC() : 0;
+        }
+        final int lands = ai.getLandsInPlay().size();
+        return ownMain(ai) && quiet(ai) && lands >= 6 && price < lands && manaIsSpare(ai, sa, 3) ? yes() : no(AiPlayDecision.AnotherTime);
+    }
+
+    /** "Sacrifice any number of lands. Search for that many lands, put them onto the battlefield tapped": for landfall. */
+    static AiAbilityDecision scapeshift(final Player ai, final SpellAbility sa) {
+        return ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai) && quiet(ai) && !scapeshiftLands(ai).isEmpty()
+                ? yes() : no(AiPlayDecision.CantPlayAi);
+    }
+
+    /** All the AI's lands, as far as the library has others for them, when something rewards each land that enters. */
+    static CardCollection scapeshiftLands(final Player ai) {
+        final boolean landfall = ai.getCardsIn(ZoneType.Battlefield).stream().anyMatch(c -> c.getTriggers().anyMatch(
+                t -> t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
+                        && t.getParamOrDefault("ValidCard", "").matches("Land[.](Other[+])?YouCtrl")));
+        final CardCollection lands = new CardCollection(ai.getLandsInPlay());
+        final int library = CardLists.count(ai.getCardsIn(ZoneType.Library), Card::isLand);
+        if (!landfall || Math.min(lands.size(), library) < 4) {
+            return new CardCollection();
+        }
+        return lands.size() <= library ? lands : new CardCollection(lands.subList(0, library));
+    }
 
     /** "Exile target artifact or creature. Return it at the beginning of the next end step", from the hand for {1}{W}. */
     private static AiAbilityDecision briefExile(final Player ai, final SpellAbility sa) {

@@ -78,6 +78,14 @@ public final class LostTrigger {
         if (sa.isKeyword(Keyword.EXPLOIT)) {
             return true; // "you may sacrifice a creature"
         }
+        if (sa.getApi() == ApiType.ChangeZone && !sa.usesTargeting() && "Library".equals(sa.getParam("Origin"))
+                && sa.getParamOrDefault("Defined", "You").equals("You") && !sa.hasParam("DefinedPlayer")) {
+            return restIsHarmless(ai, sa); // Yasharn: a search that finds nothing
+        }
+        if (sa.getApi() == ApiType.Token && !sa.usesTargeting()) {
+            // Threefold Thunderhulk: "create tokens equal to its power", which is 0 until its counters are on it
+            return sa.getParamOrDefault("TokenOwner", "You").equals("You") && restIsHarmless(ai, sa);
+        }
         if (!sa.usesTargeting()) {
             // Captain's Tutelage: "enchanted creature gains first strike until end of turn", and nothing is enchanted yet
             return sa.getApi() == ApiType.Pump && "Enchanted".equals(sa.getParam("Defined")) && helpsItsTarget(sa) && restIsHarmless(ai, sa);
@@ -120,7 +128,7 @@ public final class LostTrigger {
     private static boolean goodWithoutIt(final Card card, final Trigger trigger) {
         final int cmc = card.getCMC();
         if (card.isCreature()) {
-            return card.getNetPower() + card.getNetToughness() + (card.hasKeyword("Flying") ? 1 : 0) >= 2 * cmc - 1;
+            return card.getNetToughness() <= 0 || card.getNetPower() + card.getNetToughness() + (card.hasKeyword("Flying") ? 1 : 0) >= 2 * cmc - 1;
         }
         if (card.isSaga()) {
             return false; // the first chapter is most of what a turn-one Saga is waiting for

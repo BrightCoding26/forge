@@ -1,5 +1,6 @@
 package forge.ai;
 
+import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
 import forge.game.phase.PhaseHandler;
 import forge.game.ability.AbilityUtils;
@@ -50,7 +51,7 @@ final class Trade {
             return null;
         }
         if (!sa.isSpell()) {
-            return spareToken(ai, sa, candidates);
+            return buysTokens(sa) ? fodderForTokens(ai, sa, candidates) : spareToken(ai, sa, candidates);
         }
         if (countsSacrificedPower(sa, "NumDmg")) {
             final Card ammo = flung(ai, sa);
@@ -68,7 +69,14 @@ final class Trade {
      * enough, or after the attack a 1/1 for a card or better.
      */
     private static Card spareToken(final Player ai, final SpellAbility sa, final CardCollection candidates) {
-        if (!sa.isActivatedAbility() || sa.isManaAbility() || sa.getActivationsThisTurn() > 0) {
+        if (!sa.isActivatedAbility() || sa.isManaAbility()) {
+            return null;
+        }
+        final CardCollection lost = doomed(ai, sa, candidates);
+        if (!lost.isEmpty()) {
+            return lost.getLast();
+        }
+        if (sa.getActivationsThisTurn() > 0) {
             return null;
         }
         final CardCollection tokens = CardLists.filter(candidates, c -> c.isToken() && !c.isLand() && c != sa.getHostCard()
@@ -86,6 +94,93 @@ final class Trade {
         }
         return tokens.stream().filter(c -> c.isCreature() && c.getNetPower() <= 1 && c.getNetToughness() <= 1 && !c.isEquipped()
                 && !c.isEnchanted()).min(Comparator.comparingInt((Card c) -> value(c)).thenComparingInt(Card::getId)).orElse(null);
+    }
+
+    /**
+     * The creatures that a removal spell or this combat takes from the AI anyway, best first: giving them up costs nothing.
+     * Not a blocker that kills what it blocks, or one that keeps the damage of a trampling attacker away.
+     */
+    static CardCollection doomed(final Player ai, final SpellAbility sa, final Iterable<Card> candidates) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final Combat combat = ai.getGame().getCombat();
+        final boolean blocked = combat != null && ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS);
+        if (!blocked && ai.getGame().getStack().isEmpty()) {
+            return new CardCollection();
+        }
+        return CardLists.filter(Threatened.among(ai, null, candidates), c -> c.isCreature() && c != sa.getHostCard()
+                && !sa.getTargets().contains(c) && (!blocked || (!ComputerUtilCombat.willOpposingCreatureDieInCombat(ai, c, combat)
+                && !ComputerUtilCombat.isDangerousToSacInCombat(ai, c, combat))));
+    }
+
+    /** Ghoulcaller Gisa, Magda, Legion Extruder: "sacrifice a creature, three Treasures, another artifact: create tokens". */
+    static boolean buysTokens(final SpellAbility sa) {
+        final CostSacrifice cost = sa.getApi() == ApiType.Token && sa.isActivatedAbility() && !sa.isPwAbility() && !sa.usesTargeting()
+                ? sa.getPayCosts().getCostPartByType(CostSacrifice.class) : null;
+        return cost != null && !cost.payCostFromSource() && cost.getAmount().matches("[1-9]") && sa.hasParam("TokenScript")
+                && !sa.getParam("TokenScript").contains(",") && !sa.hasParam("TokenPower")
+                && (sa.getParamOrDefault("TokenAmount", "1").matches("[1-9]") || countsSacrificedPower(sa, "TokenAmount"));
+    }
+
+    /** The one of them that leaves the AI with the most once it has become tokens. */
+    private static Card fodderForTokens(final Player ai, final SpellAbility sa, final CardCollection candidates) {
+        final CardCollection lost = doomed(ai, sa, candidates);
+        Card best = null;
+        int most = Integer.MIN_VALUE;
+        for (final Card c : candidates) {
+            if (c.isLand() || c.isCommander() || c == sa.getHostCard() || c.isEquipped()) {
+                continue;
+            }
+            final int gain = tokensFor(ai, sa, c) - price(c, lost);
+            if (gain > most) {
+                best = c;
+                most = gain;
+            }
+        }
+        return best;
+    }
+
+    private static int price(final Card c, final CardCollection lost) {
+        return lost.contains(c) ? 0 : comesBack(c) ? 20 : value(c);
+    }
+
+    private static int tokensFor(final Player ai, final SpellAbility sa, final Card given) {
+        final Card token = TokenAi.spawnToken(ai, sa);
+        if (token == null || (token.isCreature() && token.getNetToughness() < 1)) {
+            return 0;
+        }
+        final String amount = sa.getParamOrDefault("TokenAmount", "1");
+        final int many = amount.matches("[1-9]") ? Integer.parseInt(amount) : Math.max(0, given.getNetPower());
+        return many * (token.isCreature() ? ComputerUtilCard.evaluateCreature(token) - 20 : 40);
+    }
+
+    /** Whether it is the time for that, and the tokens are worth more than what they cost. */
+    static boolean goodForTokens(final Player ai, final SpellAbility sa) {
+        final CostSacrifice cost = sa.getPayCosts().getCostPartByType(CostSacrifice.class);
+        final CardCollection left = CardLists.filter(CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), cost.getType().split(";"),
+                ai, sa.getHostCard(), sa), c -> c.canBeSacrificedBy(sa, false));
+        final CardCollection lost = doomed(ai, sa, left);
+        final int count = Integer.parseInt(cost.getAmount());
+        int gain = 0;
+        boolean now = false;
+        for (int i = 0; i < count; i++) {
+            final Card given = fodderForTokens(ai, sa, left);
+            if (given == null) {
+                return false;
+            }
+            gain += i == 0 ? tokensFor(ai, sa, given) - price(given, lost) : -price(given, lost);
+            now |= lost.contains(given);
+            left.remove(given);
+        }
+        final int mana = sa.getPayCosts().getTotalMana() == null ? 0 : sa.getPayCosts().getTotalMana().getCMC();
+        if (gain < 30 + 10 * mana) {
+            return false;
+        }
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final Card token = TokenAi.spawnToken(ai, sa);
+        final boolean time = ai.getGame().getStack().isEmpty() && (ph.is(PhaseType.MAIN2, ai)
+                || (ph.is(PhaseType.MAIN1, ai) && token.hasKeyword(Keyword.HASTE))
+                || (ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn())));
+        return now || (time && TaughtCards.manaIsSpare(ai, sa, mana));
     }
 
     /** What the ability does is worth a 1/1. */

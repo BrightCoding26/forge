@@ -69,6 +69,8 @@ public final class TaughtCards {
         switch (sa.getHostCard().getName()) {
         case "Risk Factor":
             return riskFactor(ai, sa);
+        case "Scapeshift":
+            return MoreTaughtCards.scapeshift(ai, sa);
         case "Brought Back":
             return MoreTaughtCards.broughtBack(ai, sa);
         case "White Sun's Twilight":
