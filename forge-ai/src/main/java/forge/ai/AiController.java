@@ -3874,7 +3874,7 @@ public class AiController {
                     }
 
                     // TODO could continue to try find another with higher rating (weighted by priority ordering)
-                    approvedPlays.add(sa);
+                    approvedPlays.add(fixCastVetoes && maxResults == 1 ? Modes.bestLoyaltyAbility(player, sa, all, other -> playDecision(other) == AiPlayDecision.WillPlay) : sa);
                     if (approvedPlays.size() >= maxResults) {
                         break;
                     }

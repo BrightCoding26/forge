@@ -31,6 +31,69 @@ public final class Modes {
 
     /** What this mode gains, as it is aimed now. */
     public static int worth(final Player ai, final AbilitySub mode) {
+        return worth(ai, (SpellAbility) mode);
+    }
+
+    /**
+     * Of the loyalty abilities of a planeswalker the AI used the first it was willing to, the most costly in front: three
+     * loyalty to destroy a token, when it could have drawn a card and grown. The one worth most, where that can be told.
+     *
+     * @param accepts whether the AI would use this ability now; aims it as well
+     */
+    static SpellAbility bestLoyaltyAbility(final Player ai, final SpellAbility chosen, final Iterable<SpellAbility> all, final java.util.function.Predicate<SpellAbility> accepts) {
+        if (!chosen.isPwAbility() || chosen.hasParam("Ultimate") || !known(chosen)) {
+            return chosen;
+        }
+        SpellAbility best = chosen;
+        int most = loyaltyWorth(ai, chosen);
+        final StringBuilder line = new StringBuilder(" | " + most + " " + chosen.getApi() + " " + chosen.getTargets());
+        for (final SpellAbility other : all) {
+            if (other == chosen || !other.isPwAbility() || other.getHostCard() != chosen.getHostCard() || !known(other)) {
+                continue;
+            }
+            other.setActivatingPlayer(ai);
+            if (!accepts.test(other)) {
+                continue;
+            }
+            final int w = loyaltyWorth(ai, other);
+            line.append(" | " + w + " " + other.getApi() + " " + other.getTargets());
+            if (w > most) {
+                most = w;
+                best = other;
+            }
+        }
+        if (AiController.DEBUG_CAST_AI && best != chosen) {
+            System.out.println("CastAiDebug: loyalty of " + chosen.getHostCard().getName() + " " + chosen.getHostCard().getCurrentLoyalty() + ":" + line + " -> " + best.getApi());
+        }
+        return best;
+    }
+
+    private static int loyaltyWorth(final Player ai, final SpellAbility sa) {
+        final Card walker = sa.getHostCard();
+        final forge.game.cost.CostPart cost = sa.getPayCosts().getCostParts().get(0);
+        final int n = cost.convertAmount() == null ? 1 : cost.convertAmount();
+        final int change = cost instanceof forge.game.cost.CostRemoveCounter ? -n : cost instanceof forge.game.cost.CostPutCounter ? n : 0;
+        // the first points of loyalty keep it alive, and its next turns are worth a card each
+        final int left = walker.getCurrentLoyalty() + change;
+        return worth(ai, sa) + 12 * change - (left <= 0 ? 100 : left == 1 ? 15 : 0);
+    }
+
+    /** Whether the numbers below mean something for all that the ability does. */
+    private static boolean known(final SpellAbility sa) {
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            switch (part.getApi() == null ? ApiType.Effect : part.getApi()) {
+            case Destroy: case GainControl: case Fight: case ChangeZone: case DestroyAll: case ChangeZoneAll: case DamageAll: case DealDamage:
+            case Draw: case Discard: case Sacrifice: case Token: case PutCounter: case GainLife: case LoseLife: case Dig: case Scry:
+            case Surveil: case Mill: case Cleanup: case Seek: case MakeCard:
+                break;
+            default:
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int worth(final Player ai, final SpellAbility mode) {
         int sum = 0;
         for (SpellAbility part = mode; part != null; part = part.getSubAbility()) {
             if (part.getApi() != null && part.metConditions()) {
