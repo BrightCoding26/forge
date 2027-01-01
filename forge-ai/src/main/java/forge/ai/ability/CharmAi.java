@@ -176,6 +176,15 @@ public class CharmAi extends SpellAbilityAi {
      */
     private static boolean waitsForASpell(final Player ai, final SpellAbility sa) {
         final forge.game.phase.PhaseHandler ph = ai.getGame().getPhaseHandler();
+        boolean under = false; // a cast trigger lies on top of their spell; once it is gone the spell can be countered
+        if (!ai.getGame().getStack().isEmpty() && !ai.getGame().getStack().peekAbility().isSpell()) {
+            for (final forge.game.spellability.SpellAbilityStackInstance si : ai.getGame().getStack()) {
+                under |= si.getSpellAbility().isSpell() && ai.isOpponentOf(si.getActivatingPlayer());
+            }
+        }
+        if (under && sa.getAdditionalAbilityList("Choices").stream().anyMatch(m -> m.getApi() == ApiType.Counter && "Spell".equals(m.getParam("TargetType")))) {
+            return true;
+        }
         return ai.getGame().getStack().isEmpty() && (ph.isPlayerTurn(ai) || !ph.getPhase().isAfter(forge.game.phase.PhaseType.COMBAT_DECLARE_ATTACKERS))
                 && !ph.is(forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS) && ai.getCardsIn(forge.game.zone.ZoneType.Hand).size() <= ai.getMaxHandSize()
                 && sa.getAdditionalAbilityList("Choices").stream().anyMatch(m -> m.getApi() == ApiType.Counter && "Spell".equals(m.getParam("TargetType"))

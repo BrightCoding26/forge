@@ -1510,6 +1510,17 @@ public class ChangeZoneAi extends SpellAbilityAi {
             } else if (destination.equals(ZoneType.Hand)) {
                 // only retrieve cards from computer graveyard
                 list = CardLists.filterControlledBy(list, ai);
+                if (AiController.fixesCastVetoes(ai)) {
+                    // Zuko's Conviction fetched a 7/7 for seven with three lands on the table, and Faithless Looting threw it away again
+                    final int lands = ai.getLandsInPlay().size();
+                    final CardCollection soon = CardLists.filter(list, c -> c.isLand() || c.getCMC() <= lands + 1);
+                    if (soon.anyMatch(c -> c.isCreature() ? ComputerUtilCard.evaluateCreature(c) >= 150 : c.getCMC() >= 2)) {
+                        list = soon;
+                    } else if (!mandatory && soon.isEmpty() && sa.isSpell() && lands <= 5 && !source.isPermanent()
+                            && list.allMatch(c -> c.getCMC() >= 6 && c.getCMC() <= 9)) {
+                        return false;
+                    }
+                }
             } else if (sa.hasParam("AttachedTo")) {
                 list = CardLists.filter(list, c -> {
                     // only use good auras
