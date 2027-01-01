@@ -111,6 +111,15 @@ public class AiController {
      * whether it is a bad card or a bad check.
      */
     public static final boolean DEBUG_CAST_AI = System.getProperty("forge.debugCastAi") != null;
+
+    /** Prints an answer of the AI to a "you may" for that property, and returns it unchanged. */
+    static boolean answered(final Player who, final String question, final SpellAbility sa, final boolean yes) {
+        if (DEBUG_CAST_AI && sa != null && sa.getHostCard() != null) {
+            System.out.println("CastAiDebug: answer " + (yes ? "yes" : "no") + " " + who + " " + question + ": " + sa.getHostCard().getName()
+                    + " | " + sa.getApi() + (sa.getParam("SpellDescription") == null ? "" : " | " + sa.getParam("SpellDescription")));
+        }
+        return yes;
+    }
     // flat Monte Carlo bookkeeping: time spent on rollouts during one turn, to keep slow devices responsive
     private int flatMcTurn = -1;
     private int simultaneousValakutDamageTriggers;

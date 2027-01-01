@@ -484,7 +484,7 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public boolean confirmAction(SpellAbility sa, PlayerActionConfirmMode mode, String message, List<String> options, Card cardToShow, Map<String, Object> params) {
-        return getAi().confirmAction(sa, mode, message, params);
+        return AiController.answered(player, "confirm " + mode, sa, getAi().confirmAction(sa, mode, message, params));
     }
 
     @Override
@@ -546,7 +546,7 @@ public class PlayerControllerAi extends PlayerController {
         if (ret) {
             RunawayLoop.noteTrigger(player, sa);
         }
-        return ret;
+        return AiController.answered(player, "trigger", sa, ret);
     }
 
     @Override
@@ -563,7 +563,7 @@ public class PlayerControllerAi extends PlayerController {
         if (effectSA != null) {
             effectSA.setActivatingPlayer(host.getController());
         }
-        return brains.aiShouldRun(replacementEffect, effectSA, host, affected);
+        return AiController.answered(player, "replacement", effectSA, brains.aiShouldRun(replacementEffect, effectSA, host, affected));
     }
 
     @Override
@@ -1698,7 +1698,8 @@ public class PlayerControllerAi extends PlayerController {
             sa.clearTargets();
             return targetingPlayer.getController().chooseTargetsFor(sa);
         }
-        return brains.doTrigger(sa, isMandatory);
+        final boolean willing = brains.doTrigger(sa, isMandatory);
+        return isMandatory ? willing : AiController.answered(player, "aimed trigger", sa, willing);
     }
 
     @Override
@@ -2186,7 +2187,11 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public List<OptionalCostValue> chooseOptionalCosts(SpellAbility chosen, List<OptionalCostValue> optionalCostValues) {
-        return SpellApiToAi.Converter.get(chosen).chooseOptionalCosts(player, chosen, optionalCostValues);
+        final List<OptionalCostValue> taken = SpellApiToAi.Converter.get(chosen).chooseOptionalCosts(player, chosen, optionalCostValues);
+        for (final OptionalCostValue offered : optionalCostValues) {
+            AiController.answered(player, "cost " + offered.getType(), chosen, taken.contains(offered));
+        }
+        return taken;
     }
 
     @Override
