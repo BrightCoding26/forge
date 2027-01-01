@@ -71,6 +71,25 @@ public final class LostTrigger {
         return !(card.isCreature() && ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn()) && ai.getLandsInPlay().size() >= card.getCMC() + 2);
     }
 
+    /** Grim Haruspex: cast face down for three and turned up for more, although the card itself could be paid for. A card that does something when it is turned up may still start face down. */
+    static boolean betterFaceUp(final Player ai, final SpellAbility faceDown) {
+        for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
+            if (!c.equals(faceDown.getHostCard())) {
+                continue;
+            }
+            for (final SpellAbility up : c.getSpellAbilities()) {
+                if (up.isSpell() && !up.isCastFaceDown() && up.getPayCosts().getTotalMana() != null
+                        && (up.getPayCosts().getTotalMana().getCMC() <= 3 || c.getTriggers().stream().noneMatch(t -> t.getMode() == TriggerType.TurnFaceUp))) {
+                    up.setActivatingPlayer(ai);
+                    if (ComputerUtilCost.canPayCost(up, ai, false)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     /** Frilled Mystic: "flash; when it enters, you may counter target spell". It is kept for a spell, not played as a plain 3/2. */
     static boolean waitsForATarget(final Player ai, final Card card, final SpellAbility sa) {
         if (sa == null || !sa.usesTargeting() || !takesSomethingAway(sa) || !canWait(ai, card)) {

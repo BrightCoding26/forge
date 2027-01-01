@@ -1,5 +1,6 @@
 package forge.ai;
 
+import forge.game.cost.CostSacrifice;
 import forge.game.combat.Combat;
 import java.util.Comparator;
 import com.google.common.collect.Lists;
@@ -51,6 +52,9 @@ public final class AbilityPlans {
             return fromHand && sa.usesTargeting() && exilesItselfFromHand(sa) ? landForNow(ai, sa) : letsAllThrough(sa) ? allThrough(ai, sa)
                     : slipsPastByTapping(sa) ? slipPast(ai, sa) : null;
         case Token:
+            if (!fromHand && onlyManaOrTap(sa) && sa.getParamOrDefault("IsPresent", "").contains("+attacking")) {
+                return quiet(ai) && ai.getGame().getPhaseHandler().inCombat() ? yes() : no(AiPlayDecision.AnotherTime); // Goro-Goro: only while it attacks
+            }
             return fromHand && !"AlwaysOnDiscard".equals(sa.getParam("AILogic")) ? tokensFromHand(ai, sa) : null;
         case GenericChoice:
             return choiceForUse(ai, sa);
@@ -79,12 +83,22 @@ public final class AbilityPlans {
         case SetState:
             return sa.usesTargeting() && sa.getParamOrDefault("ValidTgts", "").startsWith("Incubator") ? hatch(ai, sa) : null;
         case ChangeZone:
+            if (tokensToSpare(ai, sa) && "Graveyard".equals(sa.getParam("Origin")) && "Hand".equals(sa.getParam("Destination"))) {
+                return tokensForACardBack(ai, sa);
+            }
+            if (onlyManaOrTap(sa) && "Graveyard".equals(sa.getParam("Origin")) && "Exile".equals(sa.getParam("Destination")) && makesACopyOfIt(sa)) {
+                return deadForACopy(ai, sa);
+            }
             return leavesForAMoment(sa) ? outOfDanger(ai, sa) : !host.isLand() || !sacrificesItself(sa) || fromHand ? null
                     : "Graveyard".equals(sa.getParam("Origin")) ? landForACardBack(ai, sa) : landForACard(ai, sa);
         case Destroy:
         case Charm:
             return host.isCreature() && sacrificesItself(sa) ? destroyForItself(ai, sa) : null;
         case Draw:
+            if (tokensToSpare(ai, sa) && !sa.usesTargeting() && "You".equals(sa.getParamOrDefault("Defined", "You"))) {
+                return (whenIdle(ai, sa) || quiet(ai) && ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai)) && ai.getCardsIn(ZoneType.Library).size() > 5
+                        ? yes() : no(AiPlayDecision.AnotherTime); // Peregrin Took
+            }
             return sacrificesItself(sa) && !sa.usesTargeting() && "You".equals(sa.getParamOrDefault("Defined", "You")) ? drawForItself(ai, sa) : null;
         case MakeCard:
             return onlyManaOrTap(sa) && "Battlefield".equals(sa.getParam("Zone")) ? whenIdle(ai, sa) || ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai)
@@ -296,6 +310,60 @@ public final class AbilityPlans {
                     && (cards >= 2 || ai.getCardsIn(ZoneType.Hand).size() <= 1) ? yes() : null;
         }
         return now && cards >= 2 ? yes() : null;
+    }
+
+    /** The whole cost is Foods or Treasures, and the AI has them to spare: no Food while it is short of life, no Treasure it may soon pay with. */
+    private static boolean tokensToSpare(final Player ai, final SpellAbility sa) {
+        if (sa.getPayCosts().getCostParts().size() != 1 || !(sa.getPayCosts().getCostParts().get(0) instanceof CostSacrifice cost)
+                || !cost.getType().equals("Food") && !cost.getType().equals("Treasure")) {
+            return false;
+        }
+        final CardCollection have = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), cost.getType(), ai, sa.getHostCard(), sa);
+        have.removeIf(c -> !c.isToken());
+        final boolean food = cost.getType().equals("Food");
+        return have.size() >= cost.getAbilityAmount(sa) + (food ? 0 : 2) && (!food || ai.getLife() > 7);
+    }
+
+    /** Samwise Gamgee: three Foods for the best card in the graveyard. */
+    private static AiAbilityDecision tokensForACardBack(final Player ai, final SpellAbility sa) {
+        if (!sa.usesTargeting()) {
+            return null;
+        }
+        if (!whenIdle(ai, sa) && !(quiet(ai) && ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai))) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        final Card best = CardUtil.getValidCardsToTarget(sa).stream().filter(c -> c.getOwner().equals(ai) && !c.isLand() && c.getCMC() <= ai.getLandsInPlay().size() + 1)
+                .max(Comparator.comparingInt((Card c) -> c.getCMC()).thenComparingInt(c -> -c.getId())).orElse(null);
+        if (best == null) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(best);
+        return yes();
+    }
+
+    private static boolean makesACopyOfIt(final SpellAbility sa) {
+        return sa.usesTargeting() && "True".equals(sa.getParam("RememberChanged")) && sa.getParamOrDefault("ValidTgts", "").startsWith("Creature")
+                && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.CopyPermanent && "Remembered".equals(sa.getSubAbility().getParam("Defined"))
+                && "You".equals(sa.getSubAbility().getParamOrDefault("Controller", "You"));
+    }
+
+    /** Abyssal Harvester: the best creature that died this turn, from either graveyard, when it beats the copy the AI has. */
+    private static AiAbilityDecision deadForACopy(final Player ai, final SpellAbility sa) {
+        if (!whenIdle(ai, sa) && !(quiet(ai) && ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai))) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        final Card best = CardUtil.getValidCardsToTarget(sa).stream().filter(Card::isCreature)
+                .max(Comparator.comparingInt((Card c) -> ComputerUtilCard.evaluateCreature(c)).thenComparingInt(c -> -c.getId())).orElse(null);
+        final String type = sa.getSubAbility().getParam("AddTypes");
+        final int already = type == null ? 0 : ai.getCreaturesInPlay().stream().filter(c -> c.isToken() && c.getType().hasSubtype(type))
+                .mapToInt(c -> ComputerUtilCard.evaluateCreature(c)).max().orElse(0);
+        if (best == null || ComputerUtilCard.evaluateCreature(best) <= already) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(best);
+        return yes();
     }
 
     /** Axgard Armory, The World Tree: a land that has done its work, for cards from the library. */

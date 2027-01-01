@@ -1264,6 +1264,9 @@ public class AiController {
         if (hasFailedToCast(sa)) {
             return AiPlayDecision.CantPlayAi; // it could not be put on the stack earlier this turn
         }
+        if (fixCastVetoes && sa.isCastFaceDown() && LostTrigger.betterFaceUp(player, sa)) {
+            return AiPlayDecision.AnotherTime;
+        }
         if (deckPlan(player).combos.outletMustWait(player, sa)) {
             return AiPlayDecision.AnotherTime; // a madness card would be thrown away at the wrong moment
         }
