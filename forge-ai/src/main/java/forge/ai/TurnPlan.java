@@ -86,7 +86,7 @@ final class TurnPlan {
         if (onlyAddsPower(sa) && now.isMain()) {
             return true; // once blockers are declared, or not at all
         }
-        final int least = isMinor(sa) || isSmallBounce(ai, sa) ? MINOR : now == PhaseType.MAIN2 ? Math.min(1, leastGain(ai, sa)) : leastGain(ai, sa);
+        final int least = isMinor(sa) || isSmallBounce(ai, sa) || isSmallKill(ai, sa) ? MINOR : now == PhaseType.MAIN2 ? Math.min(1, leastGain(ai, sa)) : leastGain(ai, sa);
         final int price = least == -1 ? 0 : price(ai, sa);
         if (price <= 0) {
             return false;
@@ -445,6 +445,18 @@ final class TurnPlan {
         final Card target = sa.getTargetCard();
         return target != null && target.getController().isOpponentOf(ai) && !target.isLand() && !target.isPlaneswalker()
                 && target.getCMC() <= price(ai, sa) + 1 && !BounceValue.losesSomething(ai, target);
+    }
+
+    /** Void Rend on a mana rock while the commander could be cast: the rock will still be there next turn. */
+    private static boolean isSmallKill(final Player ai, final SpellAbility sa) {
+        if (!sa.isSpell() || sa.getHostCard().isPermanent() || sa.getApi() != ApiType.Destroy
+                && !(sa.getApi() == ApiType.ChangeZone && "Battlefield".equals(sa.getParam("Origin")) && "Exile".equals(sa.getParam("Destination")))) {
+            return false;
+        }
+        final Card target = sa.getTargetCard();
+        return target != null && target.getController().isOpponentOf(ai) && !target.isLand() && !target.isPlaneswalker() && !target.isToken()
+                && target.getCMC() <= 2 && target.getCMC() < price(ai, sa) && target.getAttachedTo() == null && target.getAttachedCards().isEmpty()
+                && (!target.isCreature() || target.getNetPower() <= 1);
     }
 
     /** The creatures that can attack are close to ending the game: then everything for the attack. */
