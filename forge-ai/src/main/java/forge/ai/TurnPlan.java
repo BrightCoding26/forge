@@ -20,7 +20,7 @@ import forge.game.zone.ZoneType;
  * creatures in hand. Here a play of the first main phase waits when the permanents in hand would use clearly more mana
  * without it. Nothing is lost by that: in the second main phase it is judged again, after them. In the second main phase
  * itself a cheap play waits for a dearer one that it would keep in hand (Artificer's Assistant before Chrome Host
- * Seedshark with three lands), and a dear one for two cheaper ones that use all the mana.
+ * Seedshark with three lands), and a dear one for cheaper ones only when it would leave two mana or more unused.
  */
 final class TurnPlan {
     private TurnPlan() {
@@ -68,7 +68,9 @@ final class TurnPlan {
 
     private static boolean gains(final Player ai, final List<SpellAbility> waiting, final int price, final int mana, final int least) {
         final int without = mostMana(ai, waiting, mana);
-        return without > 0 && without - price - mostMana(ai, waiting, mana - price) >= least;
+        // one more mana is no reason to keep a dragon in hand for two small creatures
+        final boolean dearest = least == 1 && waiting.stream().noneMatch(w -> price(ai, w) > price);
+        return without > 0 && without - price - mostMana(ai, waiting, mana - price) >= (dearest ? 2 : least);
     }
 
     /** The most of this mana that a choice of these spells can use. */
