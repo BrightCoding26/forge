@@ -1315,7 +1315,7 @@ public class AiController {
             Sentry.setExtra("Card", card.getName());
             Sentry.setExtra("SA", sa.toString());
 
-            final AiAbilityDecision apiDecision = SpellApiToAi.Converter.get(sa).canPlayWithSubs(player, sa);
+            final AiAbilityDecision apiDecision = SpellPlans.notForNothing(player, sa, SpellApiToAi.Converter.get(sa).canPlayWithSubs(player, sa));
             boolean canPlay = apiDecision.willingToPlay();
 
             // remove added extra
@@ -1338,6 +1338,8 @@ public class AiController {
                 if (x <= 0 && sa.getSVar("X").equals("Count$xPaid")) {
                     return AiPlayDecision.CantAffordX;
                 }
+            } else if (fixesCastVetoes() && SpellPlans.leavesItsXOpen(sa) && ComputerUtilCost.setMaxXValue(sa, player, sa.isTrigger()) <= 0) {
+                return AiPlayDecision.CantAffordX;
             }
         } else {
             Cost payCosts = sa.getPayCosts();

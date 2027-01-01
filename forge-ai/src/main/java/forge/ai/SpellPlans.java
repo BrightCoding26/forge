@@ -1,5 +1,10 @@
 package forge.ai;
 
+import java.util.Arrays;
+import forge.game.ability.AbilityUtils;
+import forge.game.combat.Combat;
+import java.util.function.ToIntFunction;
+import java.util.ArrayList;
 import forge.game.card.CardCollectionView;
 import forge.card.CardType;
 import forge.game.ability.ApiType;
@@ -49,6 +54,10 @@ public final class SpellPlans {
         if (sa.getApi() == ApiType.Proliferate && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.Draw) {
             return ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai) && quiet(ai) ? yes() : no(AiPlayDecision.WaitForMain2);
         }
+        if (sa.getApi() == ApiType.TargetOnly && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.EachDamage
+                && "Targeted".equals(sa.getSubAbility().getParam("Defined")) && sa.getSubAbility().getParamOrDefault("DefinedDamagers", "").startsWith("Valid ")) {
+            return allStrikeOne(ai, sa);
+        }
         final Integer gain = sweepGain(ai, sa);
         if (gain != null) {
             return !ownMain(ai) || !quiet(ai) ? no(AiPlayDecision.AnotherTime)
@@ -91,11 +100,44 @@ public final class SpellPlans {
             return sylvanAwakening(ai, sa);
         case "Blue Sun's Twilight":
             return blueSunsTwilight(ai, sa);
+        case "Entrancing Melody":
+            return entrancingMelody(ai, sa);
+        case "Snowborn Simulacra":
+            return perTarget(ai, sa, c -> !c.isLand(), SpellPlans::worthCopying, 2);
+        case "Mass Manipulation":
+            return perTarget(ai, sa, c -> c.getController().isOpponentOf(ai), SpellPlans::value, 1);
+        case "Doppelgang":
+            return perTarget(ai, sa, c -> !c.getType().isLegendary() || !c.getController().equals(ai), SpellPlans::worthCopying, 1);
+        case "March of Swirling Mist":
+            return marchOfSwirlingMist(ai, sa);
         case "Mirrorform":
             return mirrorform(ai, sa);
         default:
             return null;
         }
+    }
+
+    /** "X target ..." with X = 0: Hide on the Ceiling was cast like that in 182 of 334 cases, Snowborn Simulacra in all 203. */
+    static AiAbilityDecision notForNothing(final Player ai, final SpellAbility sa, final AiAbilityDecision decision) {
+        if (!decision.willingToPlay() || !sa.isSpell() || !sa.usesTargeting() || !AiController.fixesCastVetoes(ai)
+                || sa.getTargetRestrictions() == null || !"X".equals(sa.getTargetRestrictions().getMaxTargets())
+                || !"Count$xPaid".equals(sa.getSVar("X"))) {
+            return decision;
+        }
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            if (part.usesTargeting() && !part.getTargets().isEmpty()) {
+                return decision;
+            }
+        }
+        return no(AiPlayDecision.TargetingFailed);
+    }
+
+    /** Ornate Imitations, Giant Secrets, Open the Way: a spell with X in its cost for which nobody had said how much X is, so none. */
+    static boolean leavesItsXOpen(final SpellAbility sa) {
+        final Integer x = sa.getRootAbility().getXManaCostPaid();
+        return (x == null || x <= 0) && sa.isSpell() && sa.getApi() != ApiType.PermanentCreature
+                && sa.getApi() != ApiType.PermanentNoncreature && sa.costHasManaX() && "Count$xPaid".equals(sa.getSVar("X"))
+                && !(sa.usesTargeting() && Arrays.stream(sa.getTargetRestrictions().getValidTgts()).anyMatch(t -> t.contains("X")));
     }
 
     private static boolean quiet(final Player ai) {
@@ -659,6 +701,28 @@ public final class SpellPlans {
     // -- control and copies ------------------------------------------------------------------
 
     /** Gain control of a creature with mana value X or less, and a copy of it for X of 5 or more. */
+    /** Gain control of a creature with mana value X. It took tokens with X = 0, and nothing else. */
+    private static AiAbilityDecision entrancingMelody(final Player ai, final SpellAbility sa) {
+        if (!ownMain(ai) || !quiet(ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        final int most = ComputerUtilCost.setMaxXValue(sa, ai, false);
+        Card best = null;
+        for (final Card c : ai.getOpponents().getCreaturesInPlay()) {
+            sa.setXManaCostPaid(c.getCMC());
+            if (c.getCMC() <= most && (best == null || value(c) > value(best)) && sa.canTarget(c)) {
+                best = c;
+            }
+        }
+        if (best == null || value(best) < 150) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.setXManaCostPaid(best.getCMC());
+        sa.getTargets().add(best);
+        return yes();
+    }
+
     private static AiAbilityDecision blueSunsTwilight(final Player ai, final SpellAbility sa) {
         if (!ownMain(ai) || !quiet(ai)) {
             return no(AiPlayDecision.AnotherTime);
@@ -673,6 +737,75 @@ public final class SpellPlans {
         }
         sa.setXManaCostPaid(most >= 5 ? most : best.getCMC());
         sa.getTargets().add(best);
+        return yes();
+    }
+
+    /** What a copy of it is worth: an own legendary one would have to go at once. */
+    private static int worthCopying(final Card c) {
+        return c.isAura() || c.isEquipment() ? 30 : c.isLand() ? 60 : value(c);
+    }
+
+    /** "X target ...": as many as the mana pays for, the best ones first, and none that is worth little. */
+    private static AiAbilityDecision perTarget(final Player ai, final SpellAbility sa, final Predicate<Card> which,
+            final ToIntFunction<Card> worth, final int atLeast) {
+        if (!ownMain(ai) || !quiet(ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final int most = ComputerUtilCost.setMaxXValue(sa, ai, false);
+        if (most < atLeast) {
+            return no(AiPlayDecision.CantAffordX);
+        }
+        sa.setXManaCostPaid(most);
+        sa.resetTargets();
+        final CardCollection good = CardLists.filter(CardUtil.getValidCardsToTarget(sa), which.and(c -> worth.applyAsInt(c) >= 60));
+        good.sort((a, b) -> Integer.compare(worth.applyAsInt(b), worth.applyAsInt(a)));
+        final List<Card> chosen = new ArrayList<>(good.subList(0, Math.min(good.size(), most)));
+        if (chosen.size() < atLeast || chosen.stream().mapToInt(worth).sum() < 120) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.setXManaCostPaid(chosen.size());
+        sa.getTargets().addAll(chosen);
+        return yes();
+    }
+
+    /** The attackers phase out, when they are two or more or the life total is in danger. */
+    private static AiAbilityDecision marchOfSwirlingMist(final Player ai, final SpellAbility sa) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final Combat combat = ai.getGame().getCombat();
+        if (combat == null || !quiet(ai) || !ph.getPlayerTurn().isOpponentOf(ai) || !ph.is(PhaseType.COMBAT_DECLARE_ATTACKERS)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final int most = ComputerUtilCost.setMaxXValue(sa, ai, false);
+        sa.setXManaCostPaid(most);
+        sa.resetTargets();
+        final CardCollection attackers = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> combat.isAttacking(c) && c.getController().isOpponentOf(ai));
+        attackers.sort((a, b) -> Integer.compare(b.getNetCombatDamage(), a.getNetCombatDamage()));
+        final List<Card> chosen = new ArrayList<>(attackers.subList(0, Math.min(attackers.size(), most)));
+        final int damage = chosen.stream().mapToInt(Card::getNetCombatDamage).sum();
+        if (chosen.isEmpty() || damage < 6 && !ComputerUtilCombat.lifeInDanger(ai, combat)) {
+            return no(AiPlayDecision.CantPlayAi);
+        }
+        sa.setXManaCostPaid(chosen.size());
+        sa.getTargets().addAll(chosen);
+        return yes();
+    }
+
+    /** Moonlight Hunt: every creature {@code DefinedDamagers} names deals its power to one target. */
+    private static AiAbilityDecision allStrikeOne(final Player ai, final SpellAbility sa) {
+        final SpellAbility strike = sa.getSubAbility();
+        if (!quiet(ai) || !(ownMain(ai) || endOfTheirTurn(ai)) || strike == null) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final CardCollection pack = AbilityUtils.getDefinedCards(sa.getHostCard(), strike.getParam("DefinedDamagers"), strike);
+        final int power = pack.stream().mapToInt(c -> Math.max(0, c.getNetPower())).sum();
+        sa.resetTargets();
+        final Card hit = power == 0 ? null : CardUtil.getValidCardsToTarget(sa).stream().filter(c -> c.getController().isOpponentOf(ai) && value(c) >= 120
+                && c.canBeDestroyed() && ComputerUtilCombat.getEnoughDamageToKill(c, power, pack.get(0), false) <= power)
+                .max((a, b) -> Integer.compare(value(a), value(b))).orElse(null);
+        if (hit == null) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(hit);
         return yes();
     }
 
