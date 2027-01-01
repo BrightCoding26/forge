@@ -632,7 +632,7 @@ public class ComputerUtilAbility {
      * (e.g. "FreeSpellAI" returned -1 in both directions) and so could contradict itself.
      */
     public static final class SortKey implements Comparable<SortKey> {
-        private final int activateLast, lowPriorityDie, energyPump, zeroCmcFirst, freeSpellFirst, enablerFirst, score;
+        private final int activateLast, lowPriorityDie, energyPump, zeroCmcFirst, freeSpellFirst, enablerFirst, score, commanderFirst;
 
         private SortKey(SpellAbility sa, boolean safeToEvaluateCreatures) {
             // we want the highest costs first
@@ -659,7 +659,11 @@ public class ComputerUtilAbility {
                 // try to align the scales: if priority swings in either direction extra evaluation matters less
                 s += Math.round(ComputerUtilCard.evaluateCreature(sa) / (10.5f + Math.abs(s)));
             }
-            score = s;
+            // the commander before other plays of its cost: the deck is built around it, and it was kept waiting for one or two
+            // turns. Among creatures that are compared by what they are worth this makes up for about 45 points of it
+            commanderFirst = sa.isSpell() && host != null && host.isCommander() && host.isInZone(ZoneType.Command)
+                    && host.getController() != null && AiController.fixesCastVetoes(host.getController()) ? 0 : 1;
+            score = s + (safeToEvaluateCreatures && commanderFirst == 0 ? 3 : 0);
         }
 
         @Override
@@ -677,7 +681,8 @@ public class ComputerUtilAbility {
             r = Integer.compare(enablerFirst, o.enablerFirst);
             if (r != 0) return r;
             // higher score first
-            return Integer.compare(o.score, score);
+            r = Integer.compare(o.score, score);
+            return r != 0 ? r : Integer.compare(commanderFirst, o.commanderFirst);
         }
 
         /** The permanent has a "whenever you cast a spell with mana value N or greater" trigger and another spell in hand qualifies. */
