@@ -55,6 +55,9 @@ final class Trade {
         if (sa.isSpell() && buysTokens(sa)) {
             return fodderForTokens(ai, sa, candidates);
         }
+        if (LooseEnds.isUpgrade(sa)) {
+            return LooseEnds.upgradeFrom(ai, sa, candidates);
+        }
         if (drawsByPower(sa)) {
             return forCards(ai, sa, candidates, sa.isSpell() ? 50 : 0);
         }
@@ -65,7 +68,7 @@ final class Trade {
             final Card ammo = flung(ai, sa);
             return ammo != null && candidates.contains(ammo) ? ammo : null;
         }
-        final int most = Math.max(SMALL, sa.usesTargeting() && LegalityGuard.isHostile(sa) ? bestTarget(ai, sa) - 60
+        final int most = Math.max(Math.max(SMALL, LooseEnds.extraPrice(sa)), sa.usesTargeting() && LegalityGuard.isHostile(sa) ? bestTarget(ai, sa) - 60
                 : sa.getHostCard().isCreature() ? ComputerUtilCard.evaluateCreature(sa.getHostCard()) - 120 : 0); // Vile Mutilator
         final CardCollection small = CardLists.filter(candidates, c -> !c.isLand() && !c.isCommander() && c != sa.getHostCard()
                 && (value(c) <= most || comesBack(c)));

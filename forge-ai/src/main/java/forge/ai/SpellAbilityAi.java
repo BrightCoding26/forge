@@ -331,6 +331,13 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
                 && onlyWhenCastAnotherWay(ab) && !ab.getConditions().areMet(ab)) {
             decision = new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
+        // Trick Shot: "6 damage to target creature and 2 damage to up to one other target creature token". Without a token
+        // the whole spell was refused. "Up to" includes none, as long as the first part does something by itself.
+        if (!decision.willingToPlay() && ab.usesTargeting() && ab.getMinTargets() == 0 && AiController.fixesCastVetoes(aiPlayer)
+                && ab.getRootAbility() != null && ab.getRootAbility().getApi() != ApiType.TargetOnly && !"PlayForSub".equals(ab.getRootAbility().getParam("AILogic"))) {
+            ab.resetTargets();
+            decision = new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
         if (!decision.willingToPlay()) {
             traceRefusal("sub-ability ", ab, decision);
             return decision;

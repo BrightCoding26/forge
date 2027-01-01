@@ -1432,6 +1432,10 @@ public class AttachAi extends SpellAbilityAi {
         if (totToughness + totPower < 4 && (!keywords.isEmpty() || grantingExtraBlock)) {
             final int pow = totPower;
             final boolean extraBlock = grantingExtraBlock;
+            final boolean bringsSomething = AiController.fixesCastVetoes(ai) && attachSource.isAura() && attachSource.getCMC() <= 2 && pow >= 1 && sa.isSpell()
+                    && attachSource.getTriggers().stream().anyMatch(t -> t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
+                            && "Card.Self".equals(t.getParam("ValidCard")) && t.ensureAbility() != null
+                            && (t.ensureAbility().getApi() == ApiType.Draw || t.ensureAbility().isCurse() && ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai)));
             prefList = CardLists.filter(prefList, c -> {
                 if (!keywords.isEmpty()) {
                     for (final String keyword : keywords) {
@@ -1448,7 +1452,8 @@ public class AttachAi extends SpellAbilityAi {
                 if (extraBlock && CombatUtil.canBlock(c, true) && !c.canBlockAny()) {
                     return true;
                 }
-                return false;
+                // Rune of Speed, War Squeak: the small bonus is the lesser part of a cheap Aura that does something on entering
+                return bringsSomething && c.isCreature() && c.getController().equals(ai) && ComputerUtilCombat.canAttackNextTurn(c);
             });
         }
 
@@ -1716,6 +1721,10 @@ public class AttachAi extends SpellAbilityAi {
             c = attachAIChangeTypePreference(sa, prefList, mandatory, attachSource);
         } else if ("Animate".equals(logic)) {
             c = attachAIAnimatePreference(sa, prefList, mandatory, attachSource);
+            final List<Card> creatures = c != null || !AiController.fixesCastVetoes(ai) ? null : CardLists.filter(prefList, Card::isCreature);
+            if (creatures != null && !creatures.isEmpty() && attachSource.getStaticAbilities().stream().anyMatch(st -> st.hasParam("AddPower"))) {
+                c = attachAIPumpPreference(ai, sa, creatures, mandatory, attachSource); // Siege Modification: "enchant creature or Vehicle"
+            }
         } else if ("Reanimate".equals(logic)) {
             c = attachAIReanimatePreference(sa, prefList, mandatory, attachSource);
         } else if ("SpecificCard".equals(logic)) {

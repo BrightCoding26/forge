@@ -86,6 +86,22 @@ final class Rescue {
         return sa.isSpell() && sa.getHostCard().isPermanent() && entersInTime(ai, sa, top, lost) ? TaughtCards.yes() : null;
     }
 
+    /** The best of what the top of the stack takes from the AI, if hexproof or leaving the battlefield stops that. */
+    static Card savedByHexproof(final Player ai, final SpellAbility sa) {
+        if (ai.getGame().getStack().isEmpty() || costsTooMuch(ai, sa)) {
+            return null;
+        }
+        final SpellAbility first = ai.getGame().getStack().peekAbility();
+        final SpellAbility top = first != null && first.isWrapper() ? ((WrappedAbility) first).getWrappedAbility() : first;
+        if (top == null || top.getActivatingPlayer() == null || !top.getActivatingPlayer().isOpponentOf(ai)) {
+            return null;
+        }
+        final CardCollection lost = lost(ai, top);
+        lost.removeIf(c -> !c.isCommander() && Trade.value(c) < WORTH_A_CARD || !sa.canTarget(c) || !stops(Set.of(Shield.UNTARGETABLE), top, c));
+        lost.sort(Comparator.comparingInt((Card c) -> c.isCommander() ? -1000 : -Trade.value(c)).thenComparingInt(Card::getId));
+        return lost.isEmpty() ? null : lost.getFirst();
+    }
+
     /** A creature that the stack or this fight kills is given the way back. */
     private static AiAbilityDecision comesBack(final Player ai, final SpellAbility sa, final SpellAbility part) {
         final SpellAbility aimed = part.usesTargeting() ? part : aimOf(part);

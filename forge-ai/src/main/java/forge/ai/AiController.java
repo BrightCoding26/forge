@@ -253,7 +253,7 @@ public class AiController {
      */
     /** A permanent that rewards opponents casting spells of the number chosen for it (Nyota Uhura). */
     private static boolean watchesForManaValue(final Card card) {
-        return Iterables.any(card.getTriggers(), t -> "Card.cmcEQChosen".equals(t.getParam("ValidCard")));
+        return Iterables.any(card.getTriggers(), t -> t.getParamOrDefault("ValidCard", "").contains("Card.cmcEQChosen"));
     }
 
     public boolean fixesCastVetoes() {

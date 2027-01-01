@@ -16,7 +16,7 @@ public class ChooseNumberAi extends SpellAbilityAi {
             // chosen number is read from what that does (see NumberChoice). A number nothing reads is a wasted card.
             final boolean watched = AiController.fixesCastVetoes(aiPlayer)
                     && sa.getHostCard().getTriggers().stream()
-                            .anyMatch(t -> "Card.cmcEQChosen".equals(t.getParam("ValidCard")));
+                            .anyMatch(t -> t.getParamOrDefault("ValidCard", "").contains("Card.cmcEQChosen")); // Talion counts three numbers
             if (sa.getSubAbility() == null && !watched) {
                 return new AiAbilityDecision(0, AiPlayDecision.MissingLogic);
             }

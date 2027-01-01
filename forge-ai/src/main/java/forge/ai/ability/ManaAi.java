@@ -234,6 +234,10 @@ public class ManaAi extends SpellAbilityAi {
                         CardPredicates.lessCMC(searchCMC),
                         CardPredicates.isColorless().or(CardPredicates.isColor(producedColor))));
 
+        if (!fromTrigger && host.isInstant() | host.isSorcery() && AiController.fixesCastVetoes(ai)) {
+            final int without = numManaSrcs;
+            return castableSpells.anyMatch(c -> c.getCMC() > without); // what the lands pay for needs no Dark Ritual
+        }
         // TODO: this will probably still waste the card from time to time. Somehow improve detection of castable material.
         return castableSpells.size() > 0;
     }

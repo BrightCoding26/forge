@@ -41,7 +41,9 @@ public class MillAi extends SpellAbilityAi {
         }
         if (!sa.isPwAbility()) { // Planeswalker abilities are only activated at sorcery speed
             if ("You".equals(sa.getParam("Defined")) && !(!isSorcerySpeed(sa, ai) && ph.is(PhaseType.END_OF_TURN)
-                    && ph.isPlayerNextTurn(ai))) {
+                    && ph.isPlayerNextTurn(ai))
+                    // Say Its Name, Summon Undead: a sorcery never sees that moment, and a card comes back from what was milled
+                    && !(AiController.fixesCastVetoes(ai) && sa.getSubAbility() != null && isSorcerySpeed(sa, ai) && ph.is(PhaseType.MAIN2, ai))) {
                 return false; // only self-mill at opponent EOT
             }
         }

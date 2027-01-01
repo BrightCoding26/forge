@@ -67,7 +67,7 @@ public final class TempoPlans {
         case "Lost in the Maze":
             return lostInTheMaze(ai, sa);
         default:
-            return null;
+            return LooseEnds.spell(ai, sa);
         }
     }
 

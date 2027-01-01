@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.game.card.CardUtil;
 import forge.game.phase.PhaseType;
 import forge.game.combat.CombatUtil;
 import forge.game.card.CardCollection;
@@ -76,6 +77,15 @@ public class PhasesAi extends SpellAbilityAi {
         // phase out". phasesPrefTargeting is a stub that prefers nothing, so this was refused
         // whenever checkETBEffects asked, and the Guardian was never cast. Any number includes
         // none: phase out the AI's creatures the stack or this combat would destroy, if any.
+        if (sa.getSubAbility() != null && sa.getSubAbility().getParamOrDefault("StaticAbilities", "").equals("CantPhaseIn") && AiController.fixesCastVetoes(aiPlayer)) {
+            // The Phasing of Zhalfir: it phases out and cannot phase in again, so it is removal
+            sa.resetTargets();
+            final CardCollection theirs = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.getController().isOpponentOf(aiPlayer));
+            if (!theirs.isEmpty()) {
+                sa.getTargets().add(ComputerUtilCard.getMostExpensivePermanentAI(theirs));
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+        }
         if (sa.getMinTargets() == 0 && AiController.fixesCastVetoes(aiPlayer)) {
             sa.resetTargets();
             final List<Card> targetable = CardLists.getTargetableCards(

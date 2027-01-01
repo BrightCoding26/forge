@@ -38,11 +38,40 @@ public final class LostTrigger {
         if (card.getName().equals("Lost in the Maze")) {
             return TempoPlans.mazeX(ai, cast) > 0; // X is not known yet when the trigger is asked about
         }
+        if (helpsOnlyItself(ai, card, refused)) {
+            return !canWait(ai, card) || card.isAura();
+        }
+        if (refused.getApi() == ApiType.Draw && !refused.usesTargeting() && drawsOnceItIsThere(ai, cast, card, refused)) {
+            return restIsHarmless(ai, refused);
+        }
         if (Trade.drawsByPower(refused) && refused.getApi() == ApiType.Sacrifice) {
             return Trade.forCards(ai, refused, CardLists.filter(ai.getCreaturesInPlay(), c -> c != card), -60) != null; // its own body comes on top
         }
         return !canWait(ai, card) && harmless(ai, refused) && (goodWithoutIt(card, trigger)
                 || ((!LegalityGuard.isHostile(refused) || refused.getParamOrDefault("ValidTgts", "").contains("YouCtrl")) && manaToSpare(ai, cast, card)));
+    }
+
+    /** Perennial Gravewarden: "it gets +1/+1"; Kraul Harpooner; Starlit Mantle: "enchanted creature gains hexproof", and nothing is enchanted yet. */
+    private static boolean helpsOnlyItself(final Player ai, final Card card, final SpellAbility sa) {
+        return !sa.usesTargeting() && (sa.getApi() == ApiType.Pump || sa.getApi() == ApiType.PutCounter) && helpsItsTarget(sa)
+                && (sa.getParamOrDefault("Defined", "Self").equals("Self") || card.isAura() && "Enchanted".equals(sa.getParam("Defined")))
+                && restIsHarmless(ai, sa);
+    }
+
+    /** The Spirit Oasis counts itself among the Shrines, Sage's Reverie among the Auras, Gadwick draws the X he is cast for. */
+    private static boolean drawsOnceItIsThere(final Player ai, final SpellAbility cast, final Card card, final SpellAbility draw) {
+        final String count = draw.getSVar(draw.getParamOrDefault("NumCards", "1"));
+        if (count.equals("Count$xPaid")) {
+            final Integer was = cast.getXManaCostPaid();
+            final boolean enough = cast.costHasManaX() && ComputerUtilCost.setMaxXValue(cast, ai, false) >= 2;
+            cast.setXManaCostPaid(was);
+            return enough;
+        }
+        if (!count.startsWith("Count$Valid ") || count.contains("$Greatest") || count.contains("/")) {
+            return false;
+        }
+        final String whom = count.substring("Count$Valid ".length());
+        return whom.startsWith("Aura.") ? card.isAura() : card.isValid(whom.split(","), ai, card, draw);
     }
 
     /** The same for a card whose entering ability has nothing to aim at, which is asked before the trigger is. */
@@ -145,7 +174,16 @@ public final class LostTrigger {
         if (hitsOnlyOpponents(sa)) {
             return restIsHarmless(ai, sa); // Massacre Wurm against an empty board
         }
-        if (sa.getApi() == ApiType.ChangeZone && !sa.usesTargeting() && "Library".equals(sa.getParam("Origin"))
+        if (sa.getApi() == ApiType.Draw && !sa.usesTargeting() && sa.getParamOrDefault("Defined", "You").equals("You") && !sa.hasParam("UnlessCost")) {
+            return restIsHarmless(ai, sa); // Armorcraft Judge, Plagon: a card for each of something, and there is none of it
+        }
+        if (sa.getApi() == ApiType.GenericChoice && !sa.usesTargeting() && sa.getSubAbility() == null && onlyOffers(sa)) {
+            return true; // K'un-Lun Warrior: "you may sacrifice an artifact or discard a card. If you do, draw a card"
+        }
+        if (sa.getApi() == ApiType.RepeatEach && "Krenko's Buzzcrusher".equals(sa.getHostCard().getName())) {
+            return true; // one nonbasic land of each player, and the AI chooses "none" for its own
+        }
+        if (sa.getApi() == ApiType.ChangeZone && !sa.usesTargeting() && sa.getParamOrDefault("Origin", "").matches("Library|Sideboard")
                 && sa.getParamOrDefault("Defined", "You").equals("You") && !sa.hasParam("DefinedPlayer")) {
             return restIsHarmless(ai, sa); // Yasharn: a search that finds nothing
         }
@@ -175,6 +213,16 @@ public final class LostTrigger {
             return !helpsItsTarget(sa) && restIsHarmless(ai, sa);
         }
         return helpsItsTarget(sa) && restIsHarmless(ai, sa);
+    }
+
+    private static boolean onlyOffers(final SpellAbility sa) {
+        for (final String choice : sa.getParamOrDefault("Choices", "").split(",")) {
+            final String what = sa.getSVar(choice);
+            if (!what.contains("UnlessSwitched$ True") && !what.contains("DB$ UnlockDoor") && !what.matches("DB\\$ ChangeZone .*Destination\\$ Hand.*")) {
+                return false;
+            }
+        }
+        return sa.hasParam("Choices");
     }
 
     private static boolean restIsHarmless(final Player ai, final SpellAbility sa) {
@@ -238,7 +286,8 @@ public final class LostTrigger {
             return card.getNetToughness() <= 0 || card.getNetPower() + card.getNetToughness() + (card.hasKeyword("Flying") ? 1 : 0) >= 2 * cmc - 1;
         }
         if (card.isSaga()) {
-            return trigger != null && trigger.ensureAbility() != null && trigger.ensureAbility().usesTargeting() && trigger.ensureAbility().getMinTargets() == 0 && laterChaptersAreWorthIt(card, trigger);
+            return trigger != null && trigger.ensureAbility() != null && (trigger.ensureAbility().usesTargeting() ? trigger.ensureAbility().getMinTargets() == 0
+                    : hitsOnlyOpponents(trigger.ensureAbility())) && laterChaptersAreWorthIt(card, trigger);
         }
         if (card.isAura()) {
             // War Squeak: what the Aura gives for good is the card, "can't block this turn" is the extra
@@ -265,7 +314,8 @@ public final class LostTrigger {
             if (sa == null) {
                 continue;
             }
-            worth += sa.getApi() == ApiType.Token && sa.getParamOrDefault("TokenOwner", "You").equals("You") ? 2
+            worth += sa.getApi() == ApiType.Token && sa.getParamOrDefault("TokenOwner", "You").equals("You")
+                    || sa.getApi() == ApiType.ChangeZone && "Battlefield".equals(sa.getParam("Origin")) && !sa.usesTargeting() ? 2 // it comes back as a creature
                     : sa.getApi() == ApiType.Draw || sa.getApi() == ApiType.ChangeZone && "Library".equals(sa.getParam("Origin"))
                     && !sa.getParamOrDefault("Destination", "").equals("Library") || sa.getApi() == ApiType.DealDamage || sa.getApi() == ApiType.PutCounterAll ? 1 : 0;
         }
