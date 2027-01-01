@@ -1,5 +1,7 @@
 package forge.ai;
 
+import forge.game.combat.Combat;
+import java.util.Comparator;
 import com.google.common.collect.Lists;
 import forge.game.spellability.AbilitySub;
 import forge.game.keyword.Keyword;
@@ -56,8 +58,18 @@ public final class AbilityPlans {
             if (onlyManaOrTap(sa) && "You".equals(sa.getParam("Defined")) && "ENERGY".equals(sa.getParam("CounterType"))) {
                 return whenIdle(ai, sa) ? yes() : no(AiPlayDecision.AnotherTime); // Consulate Turret: it looked for a card to put them on
             }
+            if (host.isLand() && !fromHand && onlyManaOrTap(sa) && "P1P1".equals(sa.getParam("CounterType")) && sa.getParamOrDefault("ValidTgts", "").contains("ThisTurnEntered")) {
+                return manaToSpare(ai) ? aimAtOwnBest(ai, sa) : no(AiPlayDecision.AnotherTime); // Drannith Ruins
+            }
             return fromHand && "X".equals(sa.getParam("CounterNum")) && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.Animate
                     ? landBecomesCreature(ai, sa) : null;
+        case Animate:
+            return onlyManaOrTap(sa) && "Permanent".equals(sa.getParam("Duration")) && !sa.hasParam("Power") && addsCounter(sa.getSubAbility())
+                    ? whenIdle(ai, sa) ? aimAtOwnBest(ai, sa) : no(AiPlayDecision.AnotherTime) : null; // Tyrite Sanctum
+        case RemoveFromCombat:
+            return onlyManaOrTap(sa) && sa.usesTargeting() ? outOfCombat(ai, sa) : null;
+        case Amass:
+            return onlyManaOrTap(sa) && "X".equals(sa.getParam("Num")) ? amassX(ai, sa) : null;
         case RollDice:
             return !onlyManaOrTap(sa) ? null : whenIdle(ai, sa) ? yes() : no(AiPlayDecision.AnotherTime);
         case Discard:
@@ -67,7 +79,8 @@ public final class AbilityPlans {
         case SetState:
             return sa.usesTargeting() && sa.getParamOrDefault("ValidTgts", "").startsWith("Incubator") ? hatch(ai, sa) : null;
         case ChangeZone:
-            return leavesForAMoment(sa) ? outOfDanger(ai, sa) : host.isLand() && sacrificesItself(sa) && !fromHand ? landForACard(ai, sa) : null;
+            return leavesForAMoment(sa) ? outOfDanger(ai, sa) : !host.isLand() || !sacrificesItself(sa) || fromHand ? null
+                    : "Graveyard".equals(sa.getParam("Origin")) ? landForACardBack(ai, sa) : landForACard(ai, sa);
         case Destroy:
         case Charm:
             return host.isCreature() && sacrificesItself(sa) ? destroyForItself(ai, sa) : null;
@@ -299,6 +312,21 @@ public final class AbilityPlans {
         return CardLists.getValidCards(ai.getCardsIn(ZoneType.Library), kinds, ai, sa.getHostCard(), sa).isEmpty() ? null : yes();
     }
 
+    /** Haven of the Spirit Dragon: a land for the best Dragon in the graveyard, once there are lands enough. */
+    private static AiAbilityDecision landForACardBack(final Player ai, final SpellAbility sa) {
+        if (!sa.usesTargeting() || !"Hand".equals(sa.getParam("Destination")) || ai.getLandsInPlay().size() < 6 || !whenIdle(ai, sa) && !manaToSpare(ai)) {
+            return null;
+        }
+        sa.resetTargets();
+        final Card best = CardUtil.getValidCardsToTarget(sa).stream().filter(c -> c.getOwner().equals(ai) && !c.isLand() && c.getCMC() >= 3)
+                .max(Comparator.comparingInt((Card c) -> c.getCMC()).thenComparingInt(c -> -c.getId())).orElse(null);
+        if (best == null) {
+            return null;
+        }
+        sa.getTargets().add(best);
+        return yes();
+    }
+
     // -- the board ---------------------------------------------------------------------------
 
     private static boolean letsAllThrough(final SpellAbility sa) {
@@ -322,6 +350,61 @@ public final class AbilityPlans {
         }
         final int attack = damage;
         return ai.getOpponents().anyMatch(o -> attack >= o.getLife()) ? yes() : no(AiPlayDecision.CantPlayAi);
+    }
+
+    private static boolean addsCounter(final SpellAbility sub) {
+        return sub != null && sub.getApi() == ApiType.PutCounter && "Targeted".equals(sub.getParam("Defined")) && "P1P1".equals(sub.getParam("CounterType"));
+    }
+
+    /** In the second main phase, with no card in hand that the mana could be for. */
+    private static boolean manaToSpare(final Player ai) {
+        if (!quiet(ai) || !ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai)) {
+            return false;
+        }
+        final int mana = ComputerUtilMana.getAvailableManaEstimate(ai);
+        return ai.getCardsIn(ZoneType.Hand).stream().allMatch(c -> c.isLand() || c.getCMC() > mana);
+    }
+
+    private static AiAbilityDecision aimAtOwnBest(final Player ai, final SpellAbility sa) {
+        sa.resetTargets();
+        final Card best = CardUtil.getValidCardsToTarget(sa).stream().filter(c -> c.getController().equals(ai) && c.isCreature())
+                .max(Comparator.comparingInt((Card c) -> ComputerUtilCard.evaluateCreature(c)).thenComparingInt(c -> -c.getId())).orElse(null);
+        if (best == null) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(best);
+        return yes();
+    }
+
+    /** Labyrinth of Skophos: once blockers are declared, the attacker that would do the most damage leaves the combat. */
+    private static AiAbilityDecision outOfCombat(final Player ai, final SpellAbility sa) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final Combat combat = ai.getGame().getCombat();
+        if (combat == null || !quiet(ai) || ph.isPlayerTurn(ai) || !ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        final Card worst = CardUtil.getValidCardsToTarget(sa).stream().filter(c -> c.getController().isOpponentOf(ai) && combat.isUnblocked(c)
+                && ai.equals(combat.getDefenderPlayerByAttacker(c)) && (c.getNetCombatDamage() >= 3 || c.getNetCombatDamage() >= ai.getLife()))
+                .max(Comparator.comparingInt((Card c) -> c.getNetCombatDamage()).thenComparingInt(c -> -c.getId())).orElse(null);
+        if (worst == null) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(worst);
+        return yes();
+    }
+
+    /** Barad-dur: as large an Army as the mana that is left allows. */
+    private static AiAbilityDecision amassX(final Player ai, final SpellAbility sa) {
+        if (!whenIdle(ai, sa) && !manaToSpare(ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final int most = ComputerUtilCost.setMaxXValue(sa, ai, false);
+        if (most < 1) {
+            return no(AiPlayDecision.CantAffordX);
+        }
+        sa.setXManaCostPaid(most);
+        return yes();
     }
 
     private static boolean slipsPastByTapping(final SpellAbility sa) {

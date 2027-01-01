@@ -1433,7 +1433,9 @@ public class SpecialCardAi {
         public static boolean consider(final Player ai, final SpellAbility sa) {
             Game game = ai.getGame();
             PhaseHandler ph = game.getPhaseHandler();
-            if (!ph.isPlayerTurn(ai) || ph.getPhase().isBefore(PhaseType.MAIN2)) {
+            // in main phase 1 only for a spell that the lands alone could not pay for: by main phase 2 they are spent on something smaller
+            final boolean early = ph.is(PhaseType.MAIN1, ai) && AiController.fixesCastVetoes(ai);
+            if (!ph.isPlayerTurn(ai) || (ph.getPhase().isBefore(PhaseType.MAIN2) && !early)) {
                 // TODO: currently limited to Main 2, somehow improve to let the AI use this SA at other time?
                 return false;
             }
@@ -1472,6 +1474,8 @@ public class SpecialCardAi {
                     continue;
                 } else if ((testSa.getPayCosts().getTotalMana().getCMC() > devotion + numManaSrcs - activationCost)) {
                     // the cost may be too high even if we activate this SA
+                    continue;
+                } else if (early && (!testSa.isSpell() || cost.getCMC() <= numManaSrcs)) {
                     continue;
                 }
 
