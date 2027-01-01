@@ -1624,7 +1624,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
                     }
 
                     //option to hold removal instead only applies for single targeted removal
+                    // (a creature that comes back is none: Zombify waited for a better moment with Gray Merchant in the graveyard)
                     if (!immediately && sa.getMaxTargets() == 1
+                            && !(!origin.contains(ZoneType.Battlefield) && choice.isInZone(ZoneType.Graveyard) && AiController.fixesCastVetoes(ai))
                             && !ComputerUtilCard.useRemovalNow(sa, choice, 0, destination)) {
                         return false;
                     }

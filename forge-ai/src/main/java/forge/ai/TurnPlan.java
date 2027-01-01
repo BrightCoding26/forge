@@ -64,7 +64,7 @@ final class TurnPlan {
         if (onlyAddsPower(sa) && now.isMain()) {
             return true; // once blockers are declared, or not at all
         }
-        final int least = isMinor(sa) ? MINOR : now == PhaseType.MAIN2 ? Math.min(1, leastGain(sa)) : leastGain(sa);
+        final int least = isMinor(sa) ? MINOR : now == PhaseType.MAIN2 ? Math.min(1, leastGain(ai, sa)) : leastGain(ai, sa);
         final int price = least == -1 ? 0 : price(ai, sa);
         if (price <= 0) {
             return false;
@@ -108,7 +108,7 @@ final class TurnPlan {
         }
         final boolean commander = sa.isSpell() && host.isCommander();
         final int price = price(ai, sa);
-        if (price <= 0 || !commander && leastGain(sa) == -1) {
+        if (price <= 0 || !commander && leastGain(ai, sa) == -1) {
             return false;
         }
         final int mana = Math.max(price, ComputerUtilMana.getAvailableManaEstimate(ai, true));
@@ -230,10 +230,13 @@ final class TurnPlan {
      * something in play (a card from the hand is worth more than a level or an Equipment moved), 1 for a spell that is as
      * good after combat, 2 for what helps in combat.
      */
-    private static int leastGain(final SpellAbility sa) {
+    private static int leastGain(final Player ai, final SpellAbility sa) {
         final Card host = sa.getHostCard();
         if (host == null || host.isCommander() && sa.isSpell() || sa.isManaAbility() || sa.isSpell() && !host.getManaAbilities().isEmpty()) {
             return -1;
+        }
+        if (sa.isSpell() && host.isEquipment() && ai.getCreaturesInPlay().isEmpty()) {
+            return 0; // a creature to wear it comes first
         }
         boolean combat = sa.isSpell() && host.isPermanent();
         for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
@@ -262,6 +265,8 @@ final class TurnPlan {
                 combat |= "Battlefield".equals(part.getParam("Origin"));
                 break;
             case Attach:
+                combat |= host.isEquipment() && !host.isEquipping(); // Boots for the commander before a mana rock
+                break;
             case ClassLevelUp:
                 break;
             case Pump:
