@@ -1654,6 +1654,12 @@ public class AiController {
             if (validCards.isEmpty()) {
                 continue;
             }
+            if (fixCastVetoes) {
+                final Card least = Discards.worst(player, validCards, discardList);
+                discardList.add(least);
+                validCards.remove(least);
+                continue;
+            }
             final int numLandsInPlay = CardLists.count(player.getCardsIn(ZoneType.Battlefield), CardPredicates.LANDS_PRODUCING_MANA);
             final CardCollection landsInHand = CardLists.filter(validCards, CardPredicates.LANDS);
             final int numLandsInHand = landsInHand.size();
