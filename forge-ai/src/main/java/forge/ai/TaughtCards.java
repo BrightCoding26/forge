@@ -60,6 +60,9 @@ public final class TaughtCards {
         if (rescue != null) {
             return rescue;
         }
+        if (LifeForCards.isTooDear(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CostNotAcceptable);
+        }
         if (sa.isActivatedAbility()) {
             return finishes(ai, sa) ? yes() : ability(ai, sa);
         }

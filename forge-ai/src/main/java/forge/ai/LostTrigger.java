@@ -108,8 +108,14 @@ public final class LostTrigger {
      * no body to attack with. It waits until there are three lands more than it costs; by then something has turned up.
      */
     private static boolean keepsForACreature(final Player ai, final Card card, final SpellAbility sa) {
-        return !card.isCreature() && !card.isPlaneswalker() && !card.isAura() && sa.usesTargeting()
+        return !card.isCreature() && !card.isPlaneswalker() && !card.isAura() && !canAttackWithIt(ai, card) && sa.usesTargeting()
                 && (sa.getApi() == ApiType.Airbend || takesSomethingAway(sa)) && ai.getLandsInPlay().size() < card.getCMC() + 3;
+    }
+
+    /** Skysovereign, Consul Flagship: a 6/5 with flying and a crew for it is no removal spell that waits for a victim. */
+    private static boolean canAttackWithIt(final Player ai, final Card card) {
+        return card.getType().hasSubtype("Vehicle") && card.getNetPower() >= 3 && card.hasKeyword(Keyword.CREW)
+                && ai.getCreaturesInPlay().stream().filter(c -> !c.equals(card)).mapToInt(LooseEnds::power).sum() >= card.getKeywordMagnitude(Keyword.CREW);
     }
 
     /**
