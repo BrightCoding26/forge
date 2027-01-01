@@ -218,13 +218,13 @@ public class AiCardMemory {
         if (!ai.getController().isAI()) {
             return null;
         }
-        return ((PlayerControllerAi)ai.getController()).getAi().getCardMemory().getMemorySet(set);
+        return (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getCardMemory().getMemorySet(set);
     }
     public static void rememberCard(Player ai, Card c, MemorySet set) {
         if (!ai.getController().isAI()) {
             return;
         }
-        ((PlayerControllerAi)ai.getController()).getAi().getCardMemory().rememberCard(c, set);
+        (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getCardMemory().rememberCard(c, set);
     }
     public static void rememberCard(AiController aic, Card c, MemorySet set) {
         aic.getCardMemory().rememberCard(c, set);
@@ -233,7 +233,7 @@ public class AiCardMemory {
         if (!ai.getController().isAI()) {
             return;
         }
-        ((PlayerControllerAi)ai.getController()).getAi().getCardMemory().forgetCard(c, set);
+        (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getCardMemory().forgetCard(c, set);
     }
     public static void forgetCard(AiController aic, Card c, MemorySet set) {
         aic.getCardMemory().forgetCard(c, set);
@@ -242,7 +242,7 @@ public class AiCardMemory {
         if (!ai.getController().isAI()) {
             return false;
         }
-        return ((PlayerControllerAi)ai.getController()).getAi().getCardMemory().isRememberedCard(c, set);
+        return (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getCardMemory().isRememberedCard(c, set);
     }
     public static boolean isRememberedCard(AiController aic, Card c, MemorySet set) {
         return aic.getCardMemory().isRememberedCard(c, set);
@@ -251,7 +251,7 @@ public class AiCardMemory {
         if (!ai.getController().isAI()) {
             return false;
         }
-        return ((PlayerControllerAi)ai.getController()).getAi().getCardMemory().isRememberedCardByName(name, set);
+        return (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getCardMemory().isRememberedCardByName(name, set);
     }
     public static boolean isRememberedCardByName(AiController aic, String name, MemorySet set) {
         return aic.getCardMemory().isRememberedCardByName(name, set);
@@ -260,7 +260,7 @@ public class AiCardMemory {
         if (!ai.getController().isAI()) {
             return;
         }
-        ((PlayerControllerAi)ai.getController()).getAi().getCardMemory().clearMemorySet(set);
+        (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getCardMemory().clearMemorySet(set);
     }
     public static void clearMemorySet(AiController aic, MemorySet set) {
         if (!isMemorySetEmpty(aic, set)) {
@@ -271,7 +271,7 @@ public class AiCardMemory {
         if (!ai.getController().isAI()) {
             return false;
         }
-        return ((PlayerControllerAi)ai.getController()).getAi().getCardMemory().isMemorySetEmpty(set);
+        return (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getCardMemory().isMemorySetEmpty(set);
     }
     public static boolean isMemorySetEmpty(AiController aic, MemorySet set) {
         return aic.getCardMemory().isMemorySetEmpty(set);

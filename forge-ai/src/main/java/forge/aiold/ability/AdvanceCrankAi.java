@@ -1,0 +1,23 @@
+package forge.aiold.ability;
+
+import forge.aiold.AiAbilityDecision;
+import forge.aiold.AiPlayDecision;
+import forge.aiold.SpellAbilityAi;
+import forge.game.card.CardLists;
+import forge.game.card.CardPredicates;
+import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
+import forge.game.zone.ZoneType;
+
+public class AdvanceCrankAi extends SpellAbilityAi {
+    @Override
+    protected AiAbilityDecision canPlay(Player ai, SpellAbility sa) {
+        int nextSprocket = (ai.getCrankCounter() % 3) + 1;
+        int crankCount = CardLists.count(ai.getCardsIn(ZoneType.Battlefield), CardPredicates.isContraptionOnSprocket(nextSprocket));
+        if (crankCount < 2) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
+        return super.canPlay(ai, sa);
+    }
+
+}

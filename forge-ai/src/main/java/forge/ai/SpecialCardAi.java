@@ -990,7 +990,7 @@ public class SpecialCardAi {
     public static class Intuition {
         public static CardCollection considerMultiple(final Player ai, final SpellAbility sa) {
             if (ai.getController().isAI()) {
-                if (!((PlayerControllerAi) ai.getController()).getAi().getBoolProperty(AiProps.INTUITION_ALTERNATIVE_LOGIC)) {
+                if (!(forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getBoolProperty(AiProps.INTUITION_ALTERNATIVE_LOGIC)) {
                     return new CardCollection(); // fall back to standard ChangeZoneAi considerations
                 }
             }
@@ -1003,7 +1003,7 @@ public class SpecialCardAi {
 
             if (ai.getController() instanceof PlayerControllerAi) {
                 // A deck built around a combo (madness, Psychatog, storm...) knows what it is missing: ask for that, whatever the profile says.
-                final CardCollection planned = ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai)
+                final CardCollection planned = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai)
                         .tutorPicks(ai, lib, changeNum);
                 if (planned != null) {
                     return planned;
@@ -1279,7 +1279,7 @@ public class SpecialCardAi {
             // In MoJhoSto, prefer Jhoira sorcery ability from time to time
             if (source.getGame().getRules().hasAppliedVariant(GameType.MoJhoSto)
                     && CardLists.filter(ai.getLandsInPlay(), CardPredicates.UNTAPPED).size() >= 3) {
-                AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+                AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
                 int chanceToPrefJhoira = aic.getIntProperty(AiProps.MOJHOSTO_CHANCE_TO_PREFER_JHOIRA_OVER_MOMIR);
                 int numLandsForJhoira = aic.getIntProperty(AiProps.MOJHOSTO_NUM_LANDS_TO_ACTIVATE_JHOIRA);
 
@@ -1486,7 +1486,7 @@ public class SpecialCardAi {
                 }
 
                 testSa.setActivatingPlayer(ai);
-                if (((PlayerControllerAi) ai.getController()).getAi().canPlaySa(testSa) == AiPlayDecision.WillPlay) {
+                if ((forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(testSa) == AiPlayDecision.WillPlay) {
                     // the AI is willing to play the spell
                     return true;
                 }
@@ -1678,7 +1678,7 @@ public class SpecialCardAi {
             CardCollection ownTgts = CardLists.filter(ai.getCardsIn(ZoneType.Graveyard), CardPredicates.CREATURES);
 
             // TODO: improve the conditions for when the AI is considered threatened (check the possibility of being attacked?)
-            int lifeInDanger = (((PlayerControllerAi) ai.getController()).getAi().getIntProperty(AiProps.AI_IN_DANGER_THRESHOLD));
+            int lifeInDanger = ((forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getIntProperty(AiProps.AI_IN_DANGER_THRESHOLD));
             boolean threatened = !threats.isEmpty() && ((ai.getLife() <= lifeInDanger && !ai.cantLoseForZeroOrLessLife()) || ai.getLifeLostLastTurn() + ai.getLifeLostThisTurn() > 0);
 
             if (threatened) {
@@ -1868,7 +1868,7 @@ public class SpecialCardAi {
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
             }
 
-            AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+            AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
             int lifeInDanger = aic.getIntProperty(AiProps.AI_IN_DANGER_THRESHOLD);
             int numCtrs = sa.getHostCard().getCounters(CounterType.getType("BURDEN"));
 
@@ -2171,7 +2171,7 @@ public class SpecialCardAi {
                 testAb.getRestrictions().setZone(ZoneType.Graveyard);
                 testAb.setActivatingPlayer(ai);
 
-                boolean willPlayAb = ((PlayerControllerAi) ai.getController()).getAi().canPlaySa(testAb) == AiPlayDecision.WillPlay;
+                boolean willPlayAb = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(testAb) == AiPlayDecision.WillPlay;
 
                 // Land drops are generally made by the AI in main 1 before casting spells, so testing for them is iffy.
                 if (!src.getType().isLand() && willPlayAb) {

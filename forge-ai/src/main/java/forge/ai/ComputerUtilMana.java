@@ -1877,7 +1877,7 @@ public class ComputerUtilMana {
             return false;
         }
 
-        final AiController flatMcAi = ((PlayerControllerAi)ai.getController()).getAi();
+        final AiController flatMcAi = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         if (flatMcAi.flatMonteCarloActive()) {
             // Flat Monte Carlo compares plays with every source free, and the heuristics reserve sources for the "next
             // spell" while they judge each candidate: a play it picked then found itself one or two mana short of its

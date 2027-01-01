@@ -780,7 +780,7 @@ public class ComputerUtilCard {
 
     // For ability of Oracle en-Vec, return the first card that are going to attack next turn
     public static Card getBestCreatureToAttackNextTurnAI(final Player aiPlayer, final Iterable<Card> list) {
-        AiController aic = ((PlayerControllerAi) aiPlayer.getController()).getAi();
+        AiController aic = (forge.ai.PlayerControllerAi.own(aiPlayer.getController())).getAi();
         for (final Card card : list) {
             if (aic.getPredictedCombatNextTurn().isAttacking(card)) {
                 return card;
@@ -951,7 +951,7 @@ public class ComputerUtilCard {
     }
 
     public static boolean doesCreatureAttackAI(final Player aiPlayer, final Card card) {
-        AiController aic = ((PlayerControllerAi) aiPlayer.getController()).getAi();
+        AiController aic = (forge.ai.PlayerControllerAi.own(aiPlayer.getController())).getAi();
         return aic.getPredictedCombat().isAttacking(card);
     }
 
@@ -1655,7 +1655,7 @@ public class ComputerUtilCard {
         boolean simAI = false;
 
         if (ai.getController().isAI()) {
-            AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+            AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
             simAI = aic.usesFullSimulation();
             if (!simAI) {
                 holdCombatTricks = aic.getBoolProperty(AiProps.TRY_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK);
@@ -1677,7 +1677,7 @@ public class ComputerUtilCard {
 
         /* -- currently disabled until better conditions are devised and the spell prediction is made smarter --
         // Determine if some mana sources need to be held for the future spell to cast in Main 2 before determining whether to pump.
-        AiController aic = ((PlayerControllerAi)ai.getController()).getAi();
+        AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         if (aic.getCardMemory().isMemorySetEmpty(AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_MAIN2)) {
             // only hold mana sources once
             SpellAbility futureSpell = aic.predictSpellToCastInMain2(ApiType.Pump);
@@ -2014,7 +2014,7 @@ public class ComputerUtilCard {
             // if we got here, Berserk will result in the pumped creature dying at EOT and the opponent will not lose
             // (other similar cards with AILogic$ Berserk that do not die only when attacking are excluded from consideration)
             if (ai.getController() instanceof PlayerControllerAi) {
-                boolean aggr = ((PlayerControllerAi) ai.getController()).getAi().getBoolProperty(AiProps.USE_BERSERK_AGGRESSIVELY)
+                boolean aggr = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().getBoolProperty(AiProps.USE_BERSERK_AGGRESSIVELY)
                         || sa.hasParam("AtEOT");
                 if (!aggr) {
                     return false;
@@ -2042,7 +2042,7 @@ public class ComputerUtilCard {
                 // the combat trick
                 boolean reserved = false;
                 if (ai.getController().isAI()) {
-                    reserved = ((PlayerControllerAi) ai.getController()).getAi().reserveManaSources(sa, PhaseType.COMBAT_DECLARE_BLOCKERS, false);
+                    reserved = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().reserveManaSources(sa, PhaseType.COMBAT_DECLARE_BLOCKERS, false);
                     // Only proceed with this if we could actually reserve mana
                     if (reserved) {
                         AiCardMemory.rememberCard(ai, c, AiCardMemory.MemorySet.TRICK_ATTACKERS);

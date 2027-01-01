@@ -150,7 +150,7 @@ public class GameSimulator {
 
     public void setInterceptor(SpellAbilityChoicesIterator interceptor) {
         this.interceptor = interceptor;
-        ((PlayerControllerAi) aiPlayer.getController()).getAi().getSimulationPicker().setInterceptor(interceptor);
+        (forge.ai.PlayerControllerAi.own(aiPlayer.getController())).getAi().getSimulationPicker().setInterceptor(interceptor);
     }
 
     private void printDiff(List<String> lines1, List<String> lines2) {

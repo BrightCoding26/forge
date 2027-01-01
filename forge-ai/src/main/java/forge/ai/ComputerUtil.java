@@ -119,7 +119,7 @@ public class ComputerUtil {
                 // we need to reconsider and retarget the SA after additional SAs have been added onto it via splice,
                 // otherwise the AI will fail to add the card to stack and that'll knock it out of the game
                 sa.resetTargets();
-                if (((PlayerControllerAi) ai.getController()).getAi().canPlaySa(sa) != AiPlayDecision.WillPlay) {
+                if ((forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(sa) != AiPlayDecision.WillPlay) {
                     // for whatever reason the AI doesn't want to play the thing with the spliced subs anymore,
                     // proceeding past this point may result in an illegal play
                     return false;
@@ -479,7 +479,7 @@ public class ComputerUtil {
         }
         else if (pref.contains("DiscardCost")) { // search for permanents with DiscardMe
             if (ai.getController() instanceof PlayerControllerAi) {
-                final Card madness = ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos
+                final Card madness = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai).combos
                         .madnessDiscard(ai, typeList);
                 if (madness != null) {
                     return madness; // it comes back as a cheap spell
@@ -731,7 +731,7 @@ public class ComputerUtil {
         if (ai.getController() instanceof PlayerControllerAi) {
             // never pay with the win card of the deck (Grief's evoke must not exile Living End): without anything
             // else to pay with, a cost is not paid at all
-            final CardCollection safe = ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos.withoutProtected(typeList);
+            final CardCollection safe = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai).combos.withoutProtected(typeList);
             if (safe.size() < typeList.size()) {
                 if (safe.size() < amount && !effect) {
                     return null;
@@ -2363,7 +2363,7 @@ public class ComputerUtil {
         // Or if this is really really fast, determine what the 5 would be based on scoring
         // All of the possibilities
 
-        final AiController aic = ((PlayerControllerAi)ai.getController()).getAi();
+        final AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         int currentHandSize = handList.size();
         int finalHandSize = currentHandSize - cardsToReturn;
 
@@ -2690,7 +2690,7 @@ public class ComputerUtil {
 
     public static CardCollection getCardsToDiscardFromFriend(Player aiChooser, Player p, SpellAbility sa, CardCollection validCards, int min, int max) {
         if (p == aiChooser) { // ask that ai player what he would like to discard
-            final AiController aic = ((PlayerControllerAi)p.getController()).getAi();
+            final AiController aic = (forge.ai.PlayerControllerAi.own(p.getController())).getAi();
             return aic.getCardsToDiscard(min, max, validCards, sa);
         }
         // no special options for human or remote friends
@@ -3598,7 +3598,7 @@ public class ComputerUtil {
                 // return true for counterspells so that the AI can take into account that it may need to cast it later in the opponent's turn
                 return true;
             }
-            AiPlayDecision decision = ((PlayerControllerAi)ai.getController()).getAi().canPlaySa(sa);
+            AiPlayDecision decision = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(sa);
             if (decision == AiPlayDecision.WillPlay || decision == AiPlayDecision.WaitForMain2) {
                 return true;
             }
@@ -3667,7 +3667,7 @@ public class ComputerUtil {
 
     public static boolean targetPlayableSpellCard(final Player ai, Iterable<Card> options, final SpellAbility sa, final boolean withoutPayingManaCost, boolean mandatory) {
         // determine and target a card with a SA that the AI can afford and will play
-        AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+        AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         sa.resetTargets();
 
         CardCollection targets = new CardCollection();

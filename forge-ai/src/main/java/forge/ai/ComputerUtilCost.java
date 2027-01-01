@@ -309,7 +309,7 @@ public class ComputerUtilCost {
                         return false;
                     }
                     if (pref.hasKeyword(Keyword.MADNESS) && ai.getController() instanceof PlayerControllerAi
-                            && !((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos.madnessDiscardAllowed(ai, sa)) {
+                            && !(forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai).combos.madnessDiscardAllowed(ai, sa)) {
                         return false; // a madness card is only thrown away inside the madness window
                     }
                     typeList.remove(pref);
@@ -422,7 +422,7 @@ public class ComputerUtilCost {
                     return false;
                 } else {
                     int c = part.getAbilityAmount(sourceAbility);
-                    final AiController aic = ((PlayerControllerAi)ai.getController()).getAi();
+                    final AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
                     CardCollectionView choices = aic.chooseSacrificeType(part.getType(), sourceAbility, effect, c, exclude);
                     if (choices != null) {
                         list.addAll(choices);

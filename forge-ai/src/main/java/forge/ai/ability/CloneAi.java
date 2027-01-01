@@ -273,7 +273,7 @@ public class CloneAi extends SpellAbilityAi {
 
         // Superior Spider-Man: copy Doomsday Excruciator only when emptying the libraries wins (see ComboPlan.cloneChoice)
         if (!isOpp && ai.getController() instanceof PlayerControllerAi) {
-            final Card steered = ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos
+            final Card steered = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai).combos
                     .cloneChoice(ai, options);
             if (steered != null) {
                 choice = steered;

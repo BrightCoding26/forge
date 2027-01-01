@@ -145,6 +145,8 @@ public class AiProfileUtil {
      */
     public static String getAIProp(final LobbyPlayer p, final AiProps fp0) {
         String val = null;
+        if (!(p instanceof LobbyPlayerAi) && p.getClass().getSimpleName().equals("LobbyPlayerAi"))
+            return loadedProfiles.get("Reckless").getOrDefault(fp0, fp0.getDefault());
         if (!(p instanceof LobbyPlayerAi))
             return "";
         String profile = ((LobbyPlayerAi) p).getAiProfile();

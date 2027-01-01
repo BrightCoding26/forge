@@ -1,0 +1,846 @@
+package forge.aiold.ability;
+
+import com.google.common.collect.Lists;
+import forge.aiold.*;
+import forge.card.CardType;
+import forge.game.Game;
+import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
+import forge.game.card.*;
+import forge.game.combat.CombatUtil;
+import forge.game.cost.Cost;
+import forge.game.cost.CostTapType;
+import forge.game.keyword.Keyword;
+import forge.game.phase.PhaseHandler;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.player.PlayerActionConfirmMode;
+import forge.game.spellability.SpellAbility;
+import forge.game.spellability.TargetRestrictions;
+import forge.game.zone.ZoneType;
+import org.apache.commons.lang3.StringUtils;
+
+import java.util.*;
+
+public class PumpAi extends PumpAiBase {
+
+    /**
+     * The keywords a pump grants. KWChoice$ ("your choice of lifelink or indestructible") was
+     * read as granting nothing, so Orcish Medicine never found a creature worth targeting.
+     * With the veto fix every option is weighed; PlayerControllerAi.chooseKeywordForPump
+     * picks one at resolution.
+     */
+    private static List<String> pumpKeywords(final Player ai, final SpellAbility sa) {
+        if (sa.hasParam("KW")) {
+            return Arrays.asList(sa.getParam("KW").split(" & "));
+        }
+        if (sa.hasParam("KWChoice") && AiController.fixesCastVetoes(ai)) {
+            return Arrays.asList(sa.getParam("KWChoice").split(","));
+        }
+        return Lists.newArrayList();
+    }
+
+    @Override
+    protected boolean checkAiLogic(final Player ai, final SpellAbility sa, final String aiLogic) {
+        if ("MoveCounter".equals(aiLogic)) {
+            final Game game = ai.getGame();
+            List<Card> tgtCards = CardLists.filter(game.getCardsIn(ZoneType.Battlefield),
+                    CardPredicates.isTargetableBy(sa));
+            if (tgtCards.isEmpty()) {
+                return false;
+            }
+            SpellAbility moveSA = null;
+            SpellAbility sub = sa.getSubAbility();
+            while (sub != null) {
+                if (ApiType.MoveCounter.equals(sub.getApi())) {
+                    moveSA = sub;
+                    break;
+                }
+                sub = sub.getSubAbility();
+            }
+
+            if (moveSA == null) {
+                System.err.println("MoveCounter AiLogic without MoveCounter SubAbility!");
+                return false;
+            }
+        } else if ("Aristocrat".equals(aiLogic)) {
+            return SpecialAiLogic.doAristocratLogic(ai, sa);
+        } else if (aiLogic.startsWith("AristocratCounters")) {
+            return SpecialAiLogic.doAristocratWithCountersLogic(ai, sa).willingToPlay();
+        } else if (aiLogic.equals("SwitchPT")) {
+            // Some more AI would be even better, but this is a good start to prevent spamming
+            if (sa.isActivatedAbility() && sa.getActivationsThisTurn() > 0 && !sa.usesTargeting()) {
+                // Will prevent flipping back and forth
+                return false;
+            }
+        }
+
+        return super.checkAiLogic(ai, sa, aiLogic);
+    }
+
+    @Override
+    protected AiAbilityDecision canPlay(final Player ai, final SpellAbility sa) {
+        // Surge of Salvation: "you and permanents you control gain hexproof until end of turn". An
+        // untargeted pump of the AI's whole side fails the pump timing and finds no single card to
+        // improve, so it was refused on every board. It answers a spell aimed at the AI's side:
+        // cast it while the stack threatens one of its permanents. Only where upstream refuses.
+        final AiAbilityDecision upstream = super.canPlay(ai, sa);
+        if (!upstream.willingToPlay() && !sa.usesTargeting() && protectsOwnSide(sa)
+                && AiController.fixesCastVetoes(ai)) {
+            if (Threatened.among(ai, sa, ai.getCardsIn(ZoneType.Battlefield)).isEmpty()) {
+                return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
+            }
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        return upstream;
+    }
+
+    /** Defined as the AI and every permanent it controls, granting hexproof or shroud. */
+    private static boolean protectsOwnSide(final SpellAbility sa) {
+        final String defined = sa.getParamOrDefault("Defined", "");
+        final String kw = sa.getParamOrDefault("KW", "");
+        return defined.contains("Permanent.YouCtrl") && (kw.contains("Hexproof") || kw.contains("Shroud"))
+                && !sa.isCurse();
+    }
+
+    @Override
+    protected boolean checkPhaseRestrictions(final Player ai, final SpellAbility sa, final PhaseHandler ph,
+                                             final String logic) {
+        // special Phase check for various AI logics
+        if (logic.equals("MoveCounter")) {
+            if (ph.inCombat() && ph.getPlayerTurn().isOpponentOf(ai)) {
+                return true;
+            }
+
+            return isSorcerySpeed(sa, ai) || (ph.isPlayerNextTurn(ai) && !ph.getPhase().isBefore(PhaseType.END_OF_TURN));
+        } else if (logic.equals("Aristocrat")) {
+            final boolean isThreatened = ComputerUtil.predictThreatenedObjects(ai, null, true).contains(sa.getHostCard());
+            if (!ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS) && !isThreatened) {
+                return false;
+            }
+        } else if (logic.equals("SwitchPT")) {
+            // Some more AI would be even better, but this is a good start to prevent spamming
+            if (ph.getPhase().isAfter(PhaseType.COMBAT_FIRST_STRIKE_DAMAGE) || !ph.inCombat()) {
+                return false;
+            }
+        }
+        return super.checkPhaseRestrictions(ai, sa, ph);
+    }
+
+    @Override
+    protected boolean checkPhaseRestrictions(final Player ai, final SpellAbility sa, final PhaseHandler ph) {
+        final Game game = ai.getGame();
+        if (game.getStack().isEmpty()) {
+            boolean isBeforeMyAttack = ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS) && ph.isPlayerTurn(ai);
+            boolean isBeforeOppCombat = ph.getPhase().isBefore(PhaseType.COMBAT_BEGIN) && ph.getPlayerTurn().isOpponentOf(ai);
+            CostTapType tapType = sa.getPayCosts().getCostPartByType(CostTapType.class);
+            if ((isBeforeMyAttack || isBeforeOppCombat) &&
+                    tapType != null && (tapType.getType().startsWith("Creature") || CardType.isACreatureType(tapType.getType().split("\\.")[0]))) {
+                return false;
+            }
+            Card host = sa.getHostCard();
+            // wait until AI has decided if creature should participate in combat instead
+            if (host.isCreature() && sa.getPayCosts().hasTapCost() &&
+                    ((isBeforeMyAttack && CombatUtil.canAttack(host)) || (isBeforeOppCombat && CombatUtil.canBlock(host)))) {
+                return false;
+            }
+        }
+        if (game.getStack().isEmpty() && (ph.getPhase().isBefore(PhaseType.COMBAT_BEGIN)
+                || ph.getPhase().isAfter(PhaseType.COMBAT_DECLARE_BLOCKERS))) {
+            boolean main1Preferred = "Main1IfAble".equals(sa.getParam("AILogic")) && ph.is(PhaseType.MAIN1, ai);
+            // save tricks until last moment
+            return sa.isCurse() || isSorcerySpeed(sa, ai) || main1Preferred;
+        }
+        return true;
+    }
+
+    @Override
+    protected AiAbilityDecision checkApiLogic(Player ai, SpellAbility sa) {
+        final Game game = ai.getGame();
+        final Card source = sa.getHostCard();
+        final SpellAbility root = sa.getRootAbility();
+        final List<String> keywords = pumpKeywords(ai, sa);
+        final String numDefense = sa.getParamOrDefault("NumDef", "");
+        final String numAttack = sa.getParamOrDefault("NumAtt", "");
+
+        final String aiLogic = sa.getParamOrDefault("AILogic", "");
+
+        final boolean isFight = "Fight".equals(aiLogic) || "PowerDmg".equals(aiLogic);
+        final boolean isBerserk = "Berserk".equals(aiLogic);
+
+        if ("Pummeler".equals(aiLogic)) {
+            return SpecialCardAi.ElectrostaticPummeler.consider(ai, sa);
+        } else if (aiLogic.startsWith("AristocratCounters")) {
+            // the preconditions to this are already tested in checkAiLogic
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        } else if ("GideonBlackblade".equals(aiLogic)) {
+            return SpecialCardAi.GideonBlackblade.consider(ai, sa);
+        } else if ("MoveCounter".equals(aiLogic)) {
+            final SpellAbility moveSA = sa.findSubAbilityByType(ApiType.MoveCounter);
+
+            if (moveSA == null) {
+                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+            }
+
+            final String counterType = moveSA.getParam("CounterType");
+            final String amountStr = moveSA.getParamOrDefault("CounterNum", "1");
+            final CounterType cType = "Any".equals(counterType) ? null : CounterType.getType(counterType);
+
+            final PhaseHandler ph = game.getPhaseHandler();
+            if (ph.inCombat() && ph.getPlayerTurn().isOpponentOf(ai)) {
+                CardCollection attr = ph.getCombat().getAttackers();
+                attr = CardLists.getTargetableCards(attr, sa);
+
+                if (cType != null) {
+                    attr = CardLists.filter(attr, CardPredicates.hasCounter(cType));
+                    if (attr.isEmpty()) {
+                        return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+                    }
+                    CardCollection best = CardLists.filter(attr, card -> {
+                        int amount = 0;
+                        if (StringUtils.isNumeric(amountStr)) {
+                            amount = AbilityUtils.calculateAmount(source, amountStr, moveSA);
+                        } else if (source.hasSVar(amountStr)) {
+                            if ("Count$ChosenNumber".equals(source.getSVar(amountStr))) {
+                                amount = card.getCounters(cType);
+                            }
+                        }
+
+                        int i = card.getCounters(cType);
+                        if (i < amount) {
+                            return false;
+                        }
+
+                        final Card srcCardCpy = CardCopyService.getLKICopy(card);
+                        // can't use subtract on Copy
+                        srcCardCpy.setCounters(cType, srcCardCpy.getCounters(cType) - amount);
+
+                        if (cType.is(CounterEnumType.P1P1) && srcCardCpy.getNetToughness() <= 0) {
+                            return srcCardCpy.getCounters(cType) > 0 || !card.hasKeyword(Keyword.UNDYING)
+                                    || card.isToken();
+                        }
+                        return false;
+                    });
+
+                    if (best.isEmpty()) {
+                        best = attr;
+                    }
+
+                    final Card card = ComputerUtilCard.getBestCreatureAI(best);
+                    sa.getTargets().add(card);
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+            } else {
+                final boolean sameCtrl = moveSA.getTargetRestrictions().isSameController();
+
+                List<Card> list = CardLists.getTargetableCards(game.getCardsIn(ZoneType.Battlefield), sa);
+                if (cType != null) {
+                    list = CardLists.filter(list, CardPredicates.hasCounter(cType));
+                    if (list.isEmpty()) {
+                        return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+                    }
+                    List<Card> oppList = CardLists.filterControlledBy(list, ai.getOpponents());
+                    if (!oppList.isEmpty() && !sameCtrl) {
+                        List<Card> best = CardLists.filter(oppList, card -> {
+                            int amount = 0;
+                            if (StringUtils.isNumeric(amountStr)) {
+                                amount = AbilityUtils.calculateAmount(source, amountStr, moveSA);
+                            } else if (source.hasSVar(amountStr)) {
+                                if ("Count$ChosenNumber".equals(source.getSVar(amountStr))) {
+                                    amount = card.getCounters(cType);
+                                }
+                            }
+
+                            int i = card.getCounters(cType);
+                            if (i < amount) {
+                                return false;
+                            }
+
+                            final Card srcCardCpy = CardCopyService.getLKICopy(card);
+                            // can't use subtract on Copy
+                            srcCardCpy.setCounters(cType, srcCardCpy.getCounters(cType) - amount);
+
+                            if (cType.is(CounterEnumType.P1P1) && srcCardCpy.getNetToughness() <= 0) {
+                                return srcCardCpy.getCounters(cType) > 0 || !card.hasKeyword(Keyword.UNDYING)
+                                        || card.isToken();
+                            }
+                            return true;
+                        });
+
+                        if (best.isEmpty()) {
+                            best = oppList;
+                        }
+
+                        final Card card = ComputerUtilCard.getBestCreatureAI(best);
+                        sa.getTargets().add(card);
+                        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                    }
+                }
+
+            }
+        } else if (aiLogic.equals("InfernoOfTheStarMounts")) {
+            int numRedMana = ComputerUtilMana.determineLeftoverMana(new SpellAbility.EmptySa(source), ai, "R", false);
+            int currentPower = source.getNetPower();
+            if (currentPower < 20 && currentPower + numRedMana >= 20) {
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+        }
+
+        if (!game.getStack().isEmpty() && !sa.isCurse() && !isFight) {
+            return ComputerUtilCard.canPumpAgainstRemoval(ai, sa);
+        }
+
+        if (sa.hasParam("ConditionActivationLimit")) {
+            final int sacActivations = Integer.parseInt(sa.getParam("ConditionActivationLimit").substring(2));
+            final int activations = sa.getActivationsThisTurn();
+            // don't risk sacrificing a creature just to pump it
+            if (activations >= sacActivations - 1) {
+                return new AiAbilityDecision(0, AiPlayDecision.ConditionsNotMet);
+            }
+        }
+
+        if (sa.getSVar("X").equals("Count$xPaid")) {
+            root.setXManaCostPaid(null);
+        }
+
+        int defense;
+        if (numDefense.contains("X") && sa.getSVar("X").equals("Count$xPaid")) {
+            defense = ComputerUtilCost.setMaxXValue(sa, ai, sa.isTrigger());
+            if (numDefense.equals("-X")) {
+                defense = -defense;
+            }
+        } else {
+            defense = AbilityUtils.calculateAmount(sa.getHostCard(), numDefense, sa);
+            if (numDefense.contains("X") && sa.getSVar("X").equals("Count$CardsInYourHand") && source.isInZone(ZoneType.Hand)) {
+                defense--; // the card will be spent casting the spell, so actual toughness is 1 less
+            }
+        }
+
+        int attack;
+        if (numAttack.contains("X") && sa.getSVar("X").equals("Count$xPaid")) {
+            if (root.getXManaCostPaid() == null) {
+                attack = ComputerUtilCost.setMaxXValue(root, ai, sa.isTrigger());
+            } else {
+                attack = root.getXManaCostPaid();
+            }
+        } else {
+            // TODO add Double
+            attack = AbilityUtils.calculateAmount(sa.getHostCard(), numAttack, sa);
+            if (numAttack.contains("X") && sa.getSVar("X").equals("Count$CardsInYourHand") && source.isInZone(ZoneType.Hand)) {
+                attack--; // the card will be spent casting the spell, so actual power is 1 less
+            }
+        }
+
+        if ((numDefense.contains("X") && defense == 0) || (numAttack.contains("X") && attack == 0 && !isBerserk)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
+
+        if (!sa.usesTargeting()) {
+            final List<Card> cards = AbilityUtils.getDefinedCards(sa.getHostCard(), sa.getParam("Defined"), sa);
+
+            if (cards.isEmpty()) {
+                return new AiAbilityDecision(0, AiPlayDecision.MissingNeededCards);
+            }
+
+            // when this happens we need to expand AI to consider if its ok for everything?
+            for (final Card card : cards) {
+                if (sa.isCurse()) {
+                    if (!card.getController().isOpponentOf(ai)) {
+                        continue;
+                    }
+
+                    if (!containsUsefulKeyword(ai, keywords, card, sa, attack)) {
+                        continue;
+                    }
+
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+                if (!card.getController().isOpponentOf(ai)) {
+                    if (ComputerUtilCard.shouldPumpCard(ai, sa, card, defense, attack, keywords, false)) {
+                        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                    }
+                    if (containsUsefulKeyword(ai, keywords, card, sa, attack)) {
+                        if (game.getPhaseHandler().is(PhaseType.MAIN1) && isSorcerySpeed(sa, ai) ||
+                                game.getPhaseHandler().is(PhaseType.COMBAT_DECLARE_ATTACKERS, ai) ||
+                                game.getPhaseHandler().is(PhaseType.COMBAT_BEGIN, ai)) {
+                            Card pumped = ComputerUtilCard.getPumpedCreature(ai, sa, card, 0, 0, keywords);
+                            if (ComputerUtilCard.doesSpecifiedCreatureAttackAI(ai, pumped)) {
+                                // If the AI can attack with the pumped creature, then it is worth playing
+                                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                            }
+                            return new AiAbilityDecision(0, AiPlayDecision.DoesntImpactCombat);
+                        }
+
+                        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                    }
+                    if (grantsUsefulExtraBlockOpts(ai, sa, card, keywords)) {
+                        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                    }
+                }
+            }
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
+
+        if (pumpTgtAI(ai, sa, defense, attack, false, false)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+
+        return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+    }
+
+    private boolean pumpTgtAI(final Player ai, final SpellAbility sa, final int defense, final int attack, final boolean mandatory,
+                              boolean immediately) {
+        final List<String> keywords = pumpKeywords(ai, sa);
+        final Game game = ai.getGame();
+        final Card source = sa.getHostCard();
+
+        if ("Fight".equals(sa.getParam("AILogic")) || "PowerDmg".equals(sa.getParam("AILogic"))) {
+            return FightAi.canFight(ai, sa, attack, defense).willingToPlay();
+        }
+
+        immediately = immediately || ComputerUtil.playImmediately(ai, sa);
+
+        if (!mandatory
+                && !immediately
+                && (game.getPhaseHandler().getPhase().isAfter(PhaseType.COMBAT_DECLARE_BLOCKERS) && !"AnyPhase".equals(sa.getParam("AILogic")))
+                && !(sa.isCurse() && defense < 0)
+                && !containsNonCombatKeyword(keywords)
+                && !"UntilYourNextTurn".equals(sa.getParam("Duration"))
+                && !"ReplaySpell".equals(sa.getParam("AILogic"))) {
+            return false;
+        }
+
+        final TargetRestrictions tgt = sa.getTargetRestrictions();
+        sa.resetTargets();
+
+        if (sa.hasParam("TargetingPlayer") && sa.getActivatingPlayer().equals(ai) && !sa.isTrigger()) {
+            Player targetingPlayer = AbilityUtils.getDefinedPlayers(source, sa.getParam("TargetingPlayer"), sa).get(0);
+            sa.setTargetingPlayer(targetingPlayer);
+            if (CardLists.getTargetableCards(ai.getGame().getCardsIn(sa.getTargetRestrictions().getZone()), sa).isEmpty()) {
+                return false;
+            }
+            return true;
+        }
+
+        CardCollection list;
+        if ("HighestPower".equals(sa.getParam("AILogic")) || "ContinuousBonus".equals(sa.getParam("AILogic"))) {
+            list = CardLists.getValidCards(CardLists.filter(game.getCardsIn(ZoneType.Battlefield), CardPredicates.CREATURES), tgt.getValidTgts(), ai, source, sa);
+            list = CardLists.getTargetableCards(list, sa);
+            CardLists.sortByPowerDesc(list);
+
+            if (list.contains(source) && source.hasKeyword("You may choose not to untap CARDNAME during your untap step.") && sa.getPayCosts().hasTapCost()) {
+                list.remove(source); // don't tap a card that will be tapped as a part of the cost and won't untap normally.
+            }
+
+            // Try not to kill own creatures with this pump
+            CardCollection canDieToPump = new CardCollection();
+            for (Card c : list) {
+                if (c.isCreature() && c.getController() == ai
+                        && c.getNetToughness() - c.getTempToughnessBoost() + defense <= 0) {
+                    canDieToPump.add(c);
+                }
+                // Also, don't pump itself if the SA involves a sacrifice self cost
+                if (sa.getHostCard().equals(c) && ComputerUtilCost.isSacrificeSelfCost(sa.getPayCosts())) {
+                    canDieToPump.add(c);
+                }
+            }
+            list.removeAll(canDieToPump);
+
+            // Generally, don't pump anything that your opponents control
+            if ("ContinuousBonus".equals(sa.getParam("AILogic"))) {
+                // TODO: make it possible for the AI to use this logic to kill opposing creatures
+                // when a toughness debuff is applied
+                list = CardLists.filter(list, CardPredicates.isController(ai));
+            }
+
+            if (!list.isEmpty()) {
+                sa.getTargets().add(list.get(0));
+                return true;
+            }
+            return false;
+        } else if ("Destroy".equals(sa.getParam("AILogic"))) {
+            List<Card> tgts = CardLists.getTargetableCards(game.getCardsIn(ZoneType.Battlefield), sa);
+            if (tgts.isEmpty()) {
+                return false;
+            }
+
+            List<Card> alliedTgts = CardLists.filter(tgts, CardPredicates.isControlledByAnyOf(ai.getAllies()).or(CardPredicates.isController(ai)));
+            List<Card> oppTgts = CardLists.filter(tgts, CardPredicates.isControlledByAnyOf(ai.getOpponents()));
+
+            Card destroyTgt = null;
+            if (!oppTgts.isEmpty()) {
+                destroyTgt = ComputerUtilCard.getBestAI(oppTgts);
+            } else {
+                // TODO: somehow limit this so that the AI doesn't always destroy own stuff when able?
+                destroyTgt = ComputerUtilCard.getWorstAI(alliedTgts);
+            }
+
+            if (destroyTgt != null) {
+                sa.getTargets().add(destroyTgt);
+                return true;
+            }
+
+            return false;
+        }
+
+        if (sa.isCurse()) {
+            for (final Player opp : ai.getOpponents()) {
+                if (sa.canTarget(opp)) {
+                    sa.getTargets().add(opp);
+                    return true;
+                }
+            }
+            list = getCurseCreatures(ai, sa, defense, attack, keywords);
+        } else {
+            if (tgt.canOnlyTgtOpponent()) {
+                for (final Player opp : ai.getOpponents()) {
+                    if (sa.canTarget(opp)) {
+                        sa.getTargets().add(opp);
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (sa.canTarget(ai)) {
+                sa.getTargets().add(ai);
+                return true;
+            }
+            if (tgt.canTgtCreature()) {
+                list = getPumpCreatures(ai, sa, defense, attack, keywords, immediately);
+            } else {
+                list = CardLists.getTargetableCards(game.getCardsIn(tgt.getZone()), sa);
+            }
+        }
+
+        if (game.getStack().isEmpty() && sa.getPayCosts().hasTapCost()) {
+            if (game.getPhaseHandler().getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)
+                    && game.getPhaseHandler().isPlayerTurn(ai)) {
+                list.remove(source);
+            }
+            if (game.getPhaseHandler().getPhase().isBefore(PhaseType.COMBAT_DECLARE_BLOCKERS)
+                    && game.getPhaseHandler().getPlayerTurn().isOpponentOf(ai)) {
+                list.remove(source);
+            }
+        }
+
+        // Filter AI-specific targets if provided
+        list = ComputerUtil.filterAITgts(sa, ai, list, true);
+
+        if (list.isEmpty() && (mandatory || ComputerUtil.activateForCost(sa, ai))) {
+            return pumpMandatoryTarget(ai, sa);
+        }
+
+        if (!sa.isCurse()) {
+            // Don't target cards that will die.
+            list = ComputerUtil.getSafeTargets(ai, sa, list);
+        }
+
+        if ("BetterCreatureThanSource".equals(sa.getParam("AILogic"))) {
+            // Don't target cards that are not better in value than the targeting card
+            final int sourceValue = ComputerUtilCard.evaluateCreature(source);
+            list = CardLists.filter(list, card -> card.isCreature() && ComputerUtilCard.evaluateCreature(card) > sourceValue + 30);
+        }
+
+        if ("ReplaySpell".equals(sa.getParam("AILogic"))) {
+            if (!ComputerUtil.targetPlayableSpellCard(ai, list, sa, false, mandatory)) {
+                return false;
+            }
+        }
+
+        while (sa.canAddMoreTarget()) {
+            Card t = null;
+            // boolean goodt = false;
+
+            list = CardLists.canSubsequentlyTarget(list, sa);
+
+            if (list.isEmpty()) {
+                if (!sa.isMinTargetChosen() || sa.isZeroTargets()) {
+                    if (mandatory || ComputerUtil.activateForCost(sa, ai)) {
+                        return pumpMandatoryTarget(ai, sa);
+                    }
+
+                    sa.resetTargets();
+                    return false;
+                } else {
+                    // TODO is this good enough? for up to amounts?
+                    break;
+                }
+            }
+
+            t = ComputerUtilCard.getBestAI(list);
+            //option to hold removal instead only applies for single targeted removal
+            if (!immediately && sa.getMaxTargets() == 1 && sa.isCurse() && defense < 0) {
+                if (!ComputerUtilCard.useRemovalNow(sa, t, -defense, ZoneType.Graveyard)
+                        && !ComputerUtil.activateForCost(sa, ai)) {
+                    return false;
+                }
+            }
+            sa.getTargets().add(t);
+            list.remove(t);
+        }
+
+        return true;
+    }
+
+    private boolean pumpMandatoryTarget(final Player ai, final SpellAbility sa) {
+        List<Card> list = CardUtil.getValidCardsToTarget(sa);
+
+        if (list.size() < sa.getMinTargets()) {
+            sa.resetTargets();
+            return false;
+        }
+
+        CardCollection pref;
+        CardCollection forced;
+
+        if (sa.isCurse()) {
+            pref = CardLists.filterControlledBy(list, ai.getOpponents());
+            forced = CardLists.filterControlledBy(list, ai.getYourTeam());
+        } else {
+            pref = CardLists.filterControlledBy(list, ai.getYourTeam());
+            forced = CardLists.filterControlledBy(list, ai.getOpponents());
+        }
+
+        while (sa.canAddMoreTarget()) {
+            if (pref.isEmpty()) {
+                break;
+            }
+
+            Card c = ComputerUtilCard.getBestAI(pref);
+            pref.remove(c);
+            sa.getTargets().add(c);
+        }
+
+        while (!sa.isMinTargetChosen()) {
+            if (forced.isEmpty()) {
+                break;
+            }
+
+            Card c;
+            if (CardLists.getNotType(forced, "Creature").isEmpty()) {
+                c = ComputerUtilCard.getWorstCreatureAI(forced);
+            } else {
+                c = ComputerUtilCard.getCheapestPermanentAI(forced, sa, false);
+            }
+
+            forced.remove(c);
+            sa.getTargets().add(c);
+        }
+
+        if (!sa.isMinTargetChosen()) {
+            sa.resetTargets();
+            return false;
+        }
+
+        return true;
+    }
+
+    @Override
+    protected AiAbilityDecision doTriggerNoCost(Player ai, SpellAbility sa, boolean mandatory) {
+        final SpellAbility root = sa.getRootAbility();
+        final String numDefense = sa.getParamOrDefault("NumDef", "");
+        final String numAttack = sa.getParamOrDefault("NumAtt", "");
+
+        if (sa.getSVar("X").equals("Count$xPaid")) {
+            sa.setXManaCostPaid(null);
+        }
+
+        int defense;
+        if (numDefense.contains("X") && sa.getSVar("X").equals("Count$xPaid")) {
+            // Set PayX here to maximum value.
+            if (root.getXManaCostPaid() == null) {
+                defense = ComputerUtilCost.setMaxXValue(root, ai, true);
+            } else {
+                defense = root.getXManaCostPaid();
+            }
+        } else {
+            defense = AbilityUtils.calculateAmount(sa.getHostCard(), numDefense, sa);
+        }
+
+        int attack;
+        if (numAttack.contains("X") && sa.getSVar("X").equals("Count$xPaid")) {
+            // Set PayX here to maximum value.
+            if (root.getXManaCostPaid() == null) {
+                attack = ComputerUtilCost.setMaxXValue(root, ai, true);
+            } else {
+                attack = root.getXManaCostPaid();
+            }
+        } else {
+            attack = AbilityUtils.calculateAmount(sa.getHostCard(), numAttack, sa);
+        }
+
+        if (!sa.usesTargeting()) {
+            if (mandatory) {
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+            // Pumping yourself -- A-The One Ring's "you gain protection from everything" -- is
+            // never a cost. AiController.checkETBEffects asks every mandatory ETB trigger
+            // whether the AI would choose it, and refusing here vetoed the Ring in every game
+            // on record. Narrowed to the player on purpose: untargeted pumps of cards
+            // (Defined$ Self, Enchanted) take this same branch and are left as they were.
+            if ("You".equals(sa.getParam("Defined")) && !sa.isCurse() && AiController.fixesCastVetoes(ai)) {
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
+
+        if (pumpTgtAI(ai, sa, defense, attack, mandatory, true)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+
+        // Only where upstream refuses.
+        if (AiController.fixesCastVetoes(ai)) {
+            final AiAbilityDecision opposing = targetOpposingCreatureOnly(ai, sa, defense, attack, mandatory);
+            if (opposing != null) {
+                return opposing;
+            }
+        }
+
+        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    /**
+     * Two shapes of targeted pump that can only touch an opponent's creature, which the pump logic
+     * misread and so refused whenever checkETBEffects asked. Grim Bauble's "-2/-2 to target creature
+     * an opponent controls" lacks IsCurse$, so it was weighed as a pump for that creature. Bartz
+     * and Boko's pump has no values at all: it only picks the creature its Birds then damage.
+     * Returns null for any other pump, and for a curse that kills nothing, which keeps upstream's
+     * hold for a target (as Fires of Mount Doom's).
+     */
+    private AiAbilityDecision targetOpposingCreatureOnly(final Player ai, final SpellAbility sa, final int defense,
+            final int attack, final boolean mandatory) {
+        final String valid = sa.getParamOrDefault("ValidTgts", "");
+        if (sa.isCurse() || !(valid.contains("OppCtrl") || valid.contains("YouDontCtrl"))) {
+            return null;
+        }
+        if (defense < 0 && attack <= 0) {
+            final CardCollection kills = getCurseCreatures(ai, sa, defense, attack, List.of());
+            if (kills.isEmpty()) {
+                return null;
+            }
+            sa.resetTargets();
+            sa.getTargets().add(ComputerUtilCard.getBestCreatureAI(kills));
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        final SpellAbility sub = sa.getSubAbility();
+        if (sa.hasParam("NumAtt") || sa.hasParam("NumDef") || sa.hasParam("KW") || sa.hasParam("KWChoice")
+                || sub == null || !"ParentTarget".equals(sub.getParam("Defined"))
+                || (sub.getApi() != ApiType.EachDamage && sub.getApi() != ApiType.DealDamage)) {
+            return null;
+        }
+        final CardCollection opposing = CardLists.getTargetableCards(ai.getOpponents().getCreaturesInPlay(), sa);
+        if (opposing.isEmpty()) {
+            // Nothing to aim at: the trigger cannot be put on the stack, and the creature is no worse for it.
+            return mandatory ? null : new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        final int damage = predictParentTargetDamage(sa.getHostCard(), sub);
+        final CardCollection kills = CardLists.filter(opposing, c -> !c.hasKeyword(Keyword.INDESTRUCTIBLE)
+                && ComputerUtilCombat.getDamageToKill(c, false) <= damage);
+        sa.resetTargets();
+        sa.getTargets().add(ComputerUtilCard.getBestCreatureAI(kills.isEmpty() ? opposing : kills));
+        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /** What a damage sub-ability aimed at its parent's target deals, read without resolving anything. */
+    private static int predictParentTargetDamage(final Card host, final SpellAbility sub) {
+        final String num = sub.getParamOrDefault("NumDmg", "0");
+        if (sub.getApi() != ApiType.EachDamage) {
+            return AbilityUtils.calculateAmount(host, num, sub);
+        }
+        int total = 0;
+        for (final Card damager : AbilityUtils.getDefinedCards(host, sub.getParam("DefinedDamagers"), sub)) {
+            total += "Count$CardPower".equals(num) ? damager.getNetPower() : AbilityUtils.calculateAmount(damager, num, sub);
+        }
+        return total;
+    }
+
+    @Override
+    public AiAbilityDecision chkDrawback(Player ai, SpellAbility sa) {
+        final SpellAbility root = sa.getRootAbility();
+        final Card source = sa.getHostCard();
+
+        final String numDefense = sa.getParamOrDefault("NumDef", "");
+        final String numAttack = sa.getParamOrDefault("NumAtt", "");
+
+        if (numDefense.equals("-X") && sa.getSVar("X").equals("Count$ChosenNumber")) {
+            int energy = ai.getCounters(CounterEnumType.ENERGY);
+            for (SpellAbility s : source.getSpellAbilities()) {
+                if ("PayEnergy".equals(s.getParam("AILogic"))) {
+                    energy += AbilityUtils.calculateAmount(source, s.getParam("CounterNum"), sa);
+                    break;
+                }
+            }
+            int minus = 0;
+            for (; energy > 0; energy--) {
+                if (pumpTgtAI(ai, sa, -energy, -energy, false, true)) {
+                    minus = sa.getTargetCard().getNetToughness();
+                    if (minus > energy || minus < 1) {
+                        continue; // in case the calculation gets messed up somewhere
+                    }
+                    root.setSVar("EnergyToPay", "Number$" + minus);
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+            }
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
+
+        int attack;
+        if (numAttack.contains("X") && sa.getSVar("X").equals("Count$xPaid")) {
+            if (root.getXManaCostPaid() == null) {
+                attack = ComputerUtilCost.setMaxXValue(sa, ai, sa.isTrigger());
+                root.setXManaCostPaid(attack);
+            } else {
+                attack = root.getXManaCostPaid();
+            }
+        } else {
+            attack = AbilityUtils.calculateAmount(sa.getHostCard(), numAttack, sa);
+        }
+
+        int defense;
+        if (numDefense.contains("X") && sa.getSVar("X").equals("Count$xPaid")) {
+            if (root.getXManaCostPaid() == null) {
+                defense = ComputerUtilCost.setMaxXValue(sa, ai, sa.isTrigger());
+            } else {
+                defense = root.getXManaCostPaid();
+            }
+        } else {
+            defense = AbilityUtils.calculateAmount(sa.getHostCard(), numDefense, sa);
+        }
+
+        if (sa.usesTargeting()) {
+            if (pumpTgtAI(ai, sa, defense, attack, false, true)) {
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+            return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+        }
+
+        if (source.isCreature()) {
+            if (!source.hasKeyword(Keyword.INDESTRUCTIBLE) && source.getNetToughness() + defense <= source.getDamage()) {
+                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+            }
+            if (source.getNetToughness() + defense > 0) {
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
+
+        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    @Override
+    public boolean confirmAction(Player player, SpellAbility sa, PlayerActionConfirmMode mode, String message, Map<String, Object> params) {
+        //TODO Add logic here if necessary but I think the AI won't cast
+        //the spell in the first place if it would curse its own creature
+        //and the pump isn't mandatory
+        return true;
+    }
+
+    @Override
+    protected boolean willPayCosts(final Player payer, final SpellAbility sa, final Cost cost, final Card source) {
+        if (!ComputerUtilCost.checkExileFromGraveCost(cost, payer, sa)) {
+            return false;
+        }
+
+        return super.willPayCosts(payer,sa, cost, source);
+    }
+}

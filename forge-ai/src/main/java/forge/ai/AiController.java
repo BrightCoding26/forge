@@ -264,7 +264,7 @@ public class AiController {
     }
     /** For ability AIs, which see only the player. False for anything not AI-controlled. */
     public static boolean fixesCastVetoes(Player ai) {
-        return ai.getController() instanceof PlayerControllerAi pc && pc.getAi().fixCastVetoes;
+        return ai.getController().isAI() && PlayerControllerAi.own(ai.getController()).getAi().fixCastVetoes;
     }
 
     public int getAttackAggression() {

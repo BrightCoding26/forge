@@ -96,7 +96,7 @@ public class RepeatAi extends SpellAbilityAi {
             }
         }
 
-        AiController aic = ((PlayerControllerAi)ai.getController()).getAi();
+        AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         if (aic.doTrigger(repeat, mandatory)) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         } else {

@@ -101,7 +101,7 @@ public final class NamedDiscard {
 
     private static ComboPlan combosOf(final Player ai) {
         return ai.getController() instanceof PlayerControllerAi
-                ? ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos : ComboPlan.EMPTY;
+                ? (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai).combos : ComboPlan.EMPTY;
     }
 
     /**

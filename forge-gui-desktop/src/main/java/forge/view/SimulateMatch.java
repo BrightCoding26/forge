@@ -262,6 +262,10 @@ public class SimulateMatch {
             }
         }
         FlatMonteCarloStats.reset();
+        final int oldAiSeat = params.containsKey("simoldai") ? Integer.parseInt(params.get("simoldai").get(0).substring(4)) : 0;
+        if (oldAiSeat > 0) {
+            forge.aiold.AiProfileUtil.loadAllProfiles(forge.localinstance.properties.ForgeConstants.AI_PROFILE_DIR);
+        }
 
         Long seed = null;
         if (params.containsKey("s")) {
@@ -372,6 +376,15 @@ public class SimulateMatch {
                     }
                 }
                 LobbyPlayer lobbyPlayer = GamePlayerUtil.createAiPlayer(name, i - 1, profile);
+                if (i == oldAiSeat) {
+                    final forge.aiold.LobbyPlayerAi old = new forge.aiold.LobbyPlayerAi(name, null);
+                    old.setAiProfile(profile);
+                    old.setAvatarIndex(i - 1);
+                    old.setPlayUnsupportedCards(playUnsupportedCards);
+                    old.setFixCastVetoes(fixCastVetoes);
+                    lobbyPlayer = old;
+                    System.out.println("Seat " + i + " is played by the old AI.");
+                }
                 if (lobbyPlayer instanceof LobbyPlayerAi) {
                     // Set after construction rather than passing options in: the overloads
                     // that take an AIOption also draw a random sleeve index, and switching

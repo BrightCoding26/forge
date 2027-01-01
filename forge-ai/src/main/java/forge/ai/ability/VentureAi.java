@@ -67,7 +67,7 @@ public class VentureAi extends SpellAbilityAi {
         for (SpellAbility room : spells) {
             if (player.getController().isAI()) {
                 room.setActivatingPlayer(player);
-                if (((PlayerControllerAi)player.getController()).getAi().doTrigger(room, false)) {
+                if ((forge.ai.PlayerControllerAi.own(player.getController())).getAi().doTrigger(room, false)) {
                     viableRooms.add(room);
                 }
             }

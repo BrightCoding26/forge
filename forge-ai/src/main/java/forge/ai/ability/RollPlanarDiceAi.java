@@ -269,7 +269,7 @@ public class RollPlanarDiceAi extends SpellAbilityAi {
         final int rollMana = ComputerUtilMana.calculateManaCost(roll.getPayCosts(), roll, ai, true, 0, false)
                 .getConvertedManaCost();
         final boolean main1 = ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai);
-        final AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+        final AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         CardCollection cards = ComputerUtilAbility.getAvailableCards(ai.getGame(), ai);
         cards = ComputerUtilCard.dedupeCards(cards);
         final List<SpellAbility> possible = ComputerUtilAbility.getSpellAbilities(cards, ai);

@@ -223,7 +223,7 @@ public class DigAi extends SpellAbilityAi {
                 && "Library".equalsIgnoreCase(sa.getParamOrDefault("SourceZone", "Library"))
                 && "Hand".equalsIgnoreCase(sa.getParamOrDefault("DestinationZone", "Hand"))
                 && ai.getController() instanceof PlayerControllerAi) {
-            final DeckPlan plan = ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai);
+            final DeckPlan plan = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().deckPlan(ai);
             final Card planned = plan.tutorPick(ai, valid);
             if (planned != null) {
                 return planned;

@@ -106,7 +106,7 @@ final class OwnEffect {
         cards.removeIf(c -> c.isLand() || c.getName().equals(source.getName()));
         CardLists.sortByCmcDesc(cards);
         final int price = sa.getPayCosts().getTotalMana() == null ? 0 : sa.getPayCosts().getTotalMana().getCMC();
-        final AiController brains = ((PlayerControllerAi) ai.getController()).getAi();
+        final AiController brains = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         for (final Card c : cards) {
             for (final SpellAbility spell : ComputerUtilAbility.getSpellAbilities(new CardCollection(c), ai)) {
                 if (spell.getApi() == ApiType.Counter || (spell.getApi() == ApiType.Effect && !(spell instanceof SpellPermanent))) {

@@ -16,7 +16,7 @@ public class AirbendAi extends SpellAbilityAi {
     protected AiAbilityDecision canPlay(Player aiPlayer, SpellAbility sa) {
         // the free cast loop: with Doc Aurlock in play an airbent creature is cast again for nothing
         if (aiPlayer.getController() instanceof PlayerControllerAi) {
-            final java.util.List<Card> loop = ((PlayerControllerAi) aiPlayer.getController()).getAi()
+            final java.util.List<Card> loop = (forge.ai.PlayerControllerAi.own(aiPlayer.getController())).getAi()
                     .deckPlan(aiPlayer).combos.airbendLoopTargets(aiPlayer, sa.getHostCard());
             if (!loop.isEmpty() && sa.usesTargeting()) {
                 final int max = sa.getTargetRestrictions().getMaxTargets(sa.getHostCard(), sa);

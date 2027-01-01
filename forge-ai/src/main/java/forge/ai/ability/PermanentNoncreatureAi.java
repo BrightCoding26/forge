@@ -62,7 +62,7 @@ public class PermanentNoncreatureAi extends PermanentAi {
             }
             if (ph.isPlayerTurn(ai) && noFogPlan && !card.isCommander()
                     && AiCardMemory.isMemorySetEmpty(ai, AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_ENEMY_DECLBLK)) {
-                ((PlayerControllerAi) ai.getController()).getAi().reserveManaSources(sa, PhaseType.COMBAT_DECLARE_BLOCKERS, true);
+                (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().reserveManaSources(sa, PhaseType.COMBAT_DECLARE_BLOCKERS, true);
             }
             return false;
         }

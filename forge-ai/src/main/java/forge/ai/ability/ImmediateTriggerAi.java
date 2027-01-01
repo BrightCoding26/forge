@@ -27,7 +27,7 @@ public class ImmediateTriggerAi extends SpellAbilityAi {
         if (trigsa instanceof AbilitySub) {
             result = SpellApiToAi.Converter.get(trigsa).chkDrawbackWithSubs(ai, (AbilitySub)trigsa);
         } else {
-            AiPlayDecision decision = ((PlayerControllerAi)ai.getController()).getAi().canPlaySa(trigsa);
+            AiPlayDecision decision = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(trigsa);
             result = decision == AiPlayDecision.WillPlay ? new AiAbilityDecision(100, decision)
                     : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
@@ -56,7 +56,7 @@ public class ImmediateTriggerAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
-        AiController aic = ((PlayerControllerAi)ai.getController()).getAi();
+        AiController aic = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi();
         trigsa.setActivatingPlayer(ai);
 
         return aic.doTrigger(trigsa, !"You".equals(sa.getParamOrDefault("OptionalDecider", "You"))) ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
@@ -94,7 +94,7 @@ public class ImmediateTriggerAi extends SpellAbilityAi {
         }
 
         trigsa.setActivatingPlayer(ai);
-        return ((PlayerControllerAi)ai.getController()).getAi().canPlaySa(trigsa) == AiPlayDecision.WillPlay ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        return (forge.ai.PlayerControllerAi.own(ai.getController())).getAi().canPlaySa(trigsa) == AiPlayDecision.WillPlay ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
 
 }

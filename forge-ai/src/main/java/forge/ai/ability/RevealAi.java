@@ -69,7 +69,7 @@ public class RevealAi extends RevealAiBase {
                     spell.putParam("ReduceCost", playSub.getParam("PlayReduceCost"));
                 }
 
-                AiPlayDecision decision = ((PlayerControllerAi) ai.getController()).getAi()
+                AiPlayDecision decision = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi()
                         .canPlayFromEffectAI(spell, false, false);
 
                 if (AiPlayDecision.WillPlay == decision) {
@@ -98,7 +98,7 @@ public class RevealAi extends RevealAiBase {
 
                 // use hard coded reduce cost
                 spell.putParam("ReduceCost", "2");
-                AiPlayDecision decision = ((PlayerControllerAi) ai.getController()).getAi()
+                AiPlayDecision decision = (forge.ai.PlayerControllerAi.own(ai.getController())).getAi()
                         .canPlayFromEffectAI(spell, false, false);
 
                 if (AiPlayDecision.WillPlay == decision) {
