@@ -287,9 +287,8 @@ public final class LastCards {
             return no(AiPlayDecision.AnotherTime);
         }
         final Card c = (ready.isEmpty() ? own : ready).getFirst();
-        if (!LooseEnds.aim(sa, c)) {
-            return no(AiPlayDecision.TargetingFailed);
-        }
+        sa.resetTargets();
+        sa.getTargets().add(c); // the number of targets is only valid once the counters are dealt out
         sa.addDividedAllocation(c, x);
         return yes();
     }
