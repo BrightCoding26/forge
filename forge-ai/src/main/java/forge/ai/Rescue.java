@@ -1,5 +1,6 @@
 package forge.ai;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -14,9 +15,12 @@ import forge.game.card.CardCollection;
 import forge.game.card.CounterEnumType;
 import forge.game.cost.CostPayLife;
 import forge.game.cost.CostSacrifice;
+import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerType;
 import forge.game.trigger.WrappedAbility;
 import forge.game.zone.ZoneType;
 
@@ -36,7 +40,7 @@ final class Rescue {
     }
 
     static AiAbilityDecision judge(final Player ai, final SpellAbility sa) {
-        if (sa.isPwAbility() || sa.isCurse() || !shields(sa)) {
+        if (sa.isPwAbility() || !shields(sa)) {
             return null;
         }
         if (ai.getGame().getStack().isEmpty()) {
@@ -63,19 +67,86 @@ final class Rescue {
             }
             final SpellAbility aimed = part.usesTargeting() ? part : aimOf(part);
             for (final Card c : lost) {
-                if (stops(has, top, c) && (aimed != null ? aimAt(sa, aimed, c) : reaches(ai, sa, part, c))) {
+                if (stops(has, top, c) && !(leaves(part) && (c.isToken() || !c.getOwner().equals(ai))) && (aimed != null ? aimAt(sa, aimed, c) : reaches(ai, sa, part, c))) {
                     return TaughtCards.yes();
                 }
             }
         }
-        return null;
+        return sa.isSpell() && sa.getHostCard().isPermanent() && entersInTime(ai, sa, top, lost) ? TaughtCards.yes() : null;
+    }
+
+    /** Starlit Mantle, Guardian of Faith: the permanent comes down first, and then its entering ability, both before the spell it answers. */
+    private static boolean entersInTime(final Player ai, final SpellAbility sa, final SpellAbility top, final CardCollection lost) {
+        for (final SpellAbility entering : enteringAbilities(sa.getHostCard())) {
+            entering.setActivatingPlayer(ai);
+            for (SpellAbility part = entering; part != null; part = part.getSubAbility()) {
+                final Set<Shield> has = shieldsOf(part, top);
+                if (has.isEmpty()) {
+                    continue;
+                }
+                final SpellAbility aimed = part.usesTargeting() ? part : aimOf(part);
+                for (final Card c : lost) {
+                    if (!stops(has, top, c)) {
+                        continue;
+                    }
+                    if ("Enchanted".equals(part.getParam("Defined")) ? sa.usesTargeting() && aimAt(sa, sa, c)
+                            : aimed != null ? aimed.canTarget(c) : reaches(ai, entering, part, c)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static List<SpellAbility> enteringAbilities(final Card card) {
+        final List<SpellAbility> out = new ArrayList<>();
+        for (final Trigger t : card.getTriggers()) {
+            if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination")) && "Card.Self".equals(t.getParam("ValidCard")) && t.ensureAbility() != null) {
+                out.add(t.ensureAbility());
+            }
+        }
+        return out;
+    }
+
+    /** The target of an entering ability that came down for this, chosen while the spell it answers is still on the stack. */
+    static boolean aimTrigger(final Player ai, final SpellAbility sa) {
+        if (ai.getGame().getStack().isEmpty() || !sa.usesTargeting() || !sa.isTrigger()) {
+            return false;
+        }
+        final AiAbilityDecision rescue = judge(ai, sa);
+        return rescue != null && rescue.willingToPlay();
     }
 
     // -- what it can do ----------------------------------------------------------------------
 
     private static boolean shields(final SpellAbility sa) {
         for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
-            if (part.getApi() == ApiType.Phases || part.getApi() == ApiType.Protection || !keywordShields(part).isEmpty()) {
+            if (part.getApi() == ApiType.Phases || part.getApi() == ApiType.Protection || leaves(part) || !keywordShields(part).isEmpty()) {
+                return true;
+            }
+        }
+        if (!sa.isSpell() || !sa.getHostCard().isPermanent() || !sa.getHostCard().hasKeyword(Keyword.FLASH)) {
+            return false;
+        }
+        for (final SpellAbility entering : enteringAbilities(sa.getHostCard())) {
+            for (SpellAbility part = entering; part != null; part = part.getSubAbility()) {
+                if (part.getApi() == ApiType.Phases || part.getApi() == ApiType.Protection || leaves(part) || !keywordShields(part).isEmpty()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Siren's Ruse: a creature of the AI's leaves and comes back at once or later this turn. */
+    private static boolean leaves(final SpellAbility part) {
+        if (part.getApi() != ApiType.ChangeZone || !part.usesTargeting() || !"Battlefield".equals(part.getParam("Origin")) || !"Exile".equals(part.getParam("Destination"))
+                || !part.getParamOrDefault("ValidTgts", "").matches(".*You(Ctrl|Own).*")) {
+            return false;
+        }
+        for (SpellAbility later = part.getSubAbility(); later != null; later = later.getSubAbility()) {
+            if (later.getApi() == ApiType.ChangeZone && "Battlefield".equals(later.getParam("Destination"))) {
                 return true;
             }
         }
@@ -84,23 +155,38 @@ final class Rescue {
 
     private static Set<Shield> keywordShields(final SpellAbility part) {
         final Set<Shield> out = EnumSet.noneOf(Shield.class);
+        if (part.getApi() == ApiType.Effect && part.hasParam("StaticAbilities")) {
+            // Legolas's Quick Reflexes: "until end of turn, it gains hexproof, reach, and ..."
+            for (final String name : part.getParam("StaticAbilities").split(",")) {
+                final String text = part.getSVar(name.trim());
+                final int at = text.indexOf("AddKeyword$ ");
+                if (at >= 0 && text.contains("IsRemembered")) {
+                    addKeywords(out, text.substring(at + 12).split(" \\|")[0]);
+                }
+            }
+            return out;
+        }
         if (part.getApi() != ApiType.Pump && part.getApi() != ApiType.PumpAll && part.getApi() != ApiType.Animate && part.getApi() != ApiType.AnimateAll) {
             return out;
         }
         for (final String param : List.of("KW", "KWChoice", "Keywords")) {
-            for (final String keyword : part.getParamOrDefault(param, "").split(" & |,")) {
-                switch (keyword.trim()) {
-                case "Hexproof", "Shroud" -> out.add(Shield.UNTARGETABLE);
-                case "Indestructible" -> out.add(Shield.INDESTRUCTIBLE);
-                default -> { }
-                }
-            }
+            addKeywords(out, part.getParamOrDefault(param, ""));
         }
         return out;
     }
 
+    private static void addKeywords(final Set<Shield> out, final String keywords) {
+        for (final String keyword : keywords.split(" & |,")) {
+            switch (keyword.trim()) {
+            case "Hexproof", "Shroud" -> out.add(Shield.UNTARGETABLE);
+            case "Indestructible" -> out.add(Shield.INDESTRUCTIBLE);
+            default -> { }
+            }
+        }
+    }
+
     private static Set<Shield> shieldsOf(final SpellAbility part, final SpellAbility top) {
-        if (part.getApi() == ApiType.Phases) {
+        if (part.getApi() == ApiType.Phases || leaves(part)) {
             return EnumSet.of(Shield.GONE);
         }
         if (part.getApi() == ApiType.Protection) {
@@ -174,7 +260,7 @@ final class Rescue {
 
     /** The part whose target this part is about ("Defined$ Targeted"), or null. */
     private static SpellAbility aimOf(final SpellAbility part) {
-        final String defined = part.getParamOrDefault("Defined", part.getParent() != null && part.getApi() != ApiType.PumpAll && part.getApi() != ApiType.AnimateAll ? "" : "Self");
+        final String defined = part.getApi() == ApiType.Effect ? part.getParamOrDefault("RememberObjects", "Self") : part.getParamOrDefault("Defined", part.getParent() != null && part.getApi() != ApiType.PumpAll && part.getApi() != ApiType.AnimateAll ? "" : "Self");
         if (!defined.isEmpty() && !defined.startsWith("Targeted") && !defined.startsWith("ParentTarget")) {
             return null;
         }

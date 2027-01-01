@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import forge.ai.AiAbilityDecision;
+import forge.ai.AiController;
 import forge.ai.AiPlayDecision;
 import forge.ai.ComputerUtil;
 import forge.ai.ComputerUtilAbility;
@@ -155,7 +156,13 @@ public class UntapAi extends SpellAbilityAi {
             // who cares if its already untapped, it's only a subability?
         } else {
             if (!untapPrefTargeting(ai, sa, false)) {
-                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+                // Sokka's Haiku: the lands are still untapped, they will be tapped for the spell itself
+                final Card land = AiController.fixesCastVetoes(ai) ? ai.getLandsInPlay().stream().filter(sa::canTarget).findFirst().orElse(null) : null;
+                if (land == null) {
+                    return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+                }
+                sa.resetTargets();
+                sa.getTargets().add(land);
             }
         }
 
