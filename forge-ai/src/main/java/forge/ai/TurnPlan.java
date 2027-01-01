@@ -21,8 +21,13 @@ import forge.game.zone.ZoneType;
  * without it. Nothing is lost by that: in the second main phase it is judged again, after them. In the second main phase
  * itself a cheap play waits for a dearer one that it would keep in hand (Artificer's Assistant before Chrome Host
  * Seedshark with three lands), and a dear one for cheaper ones only when it would leave two mana or more unused.
+ * Before the first main phase nothing is paid for at all: "before attackers are declared" used to mean the upkeep, in
+ * which Thassa tapped a creature for four mana before the AI had seen the card it drew.
  */
 final class TurnPlan {
+    /** {@link #leastGain} of an effect that is not worth a card: it waits whenever it would keep one in hand. */
+    private static final int MINOR = -2;
+
     private TurnPlan() {
     }
 
@@ -41,12 +46,25 @@ final class TurnPlan {
      */
     static boolean mustWait(final Player ai, final SpellAbility sa, final List<SpellAbility> all, final Set<Integer> turnedDown) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
-        final boolean afterCombat = ph.is(PhaseType.MAIN2, ai);
-        if (!afterCombat && !ph.is(PhaseType.MAIN1, ai) || !ai.getGame().getStack().isEmpty() || sa.isPwAbility()) {
+        final PhaseType now = ph.getPhase();
+        if (!ph.isPlayerTurn(ai) || !ai.getGame().getStack().isEmpty() || sa.isPwAbility()) {
             return false;
         }
-        final int least = afterCombat ? Math.min(1, leastGain(sa)) : leastGain(sa);
-        final int price = least < 0 ? 0 : price(ai, sa);
+        if (now.isBefore(PhaseType.MAIN1)) {
+            return price(ai, sa) > 0 && !belongsBeforeTheDraw(sa);
+        }
+        if (now == PhaseType.COMBAT_BEGIN || now == PhaseType.COMBAT_DECLARE_ATTACKERS) {
+            if (!sa.isActivatedAbility()) {
+                return false;
+            }
+        } else if (!now.isMain() && !(now == PhaseType.COMBAT_DECLARE_BLOCKERS && onlyAddsPower(sa))) {
+            return false;
+        }
+        if (onlyAddsPower(sa) && now.isMain()) {
+            return true; // once blockers are declared, or not at all
+        }
+        final int least = isMinor(sa) ? MINOR : now == PhaseType.MAIN2 ? Math.min(1, leastGain(sa)) : leastGain(sa);
+        final int price = least == -1 ? 0 : price(ai, sa);
         if (price <= 0) {
             return false;
         }
@@ -62,12 +80,15 @@ final class TurnPlan {
         if (waiting.isEmpty() || !gains(ai, waiting, price, mana, least)) {
             return false;
         }
-        waiting.removeIf(w -> !ComputerUtilAbility.checkRestrictions(w, ai) || !ComputerUtilCost.canPayCost(w, ai, false));
+        waiting.removeIf(w -> now.isMain() && !ComputerUtilAbility.checkRestrictions(w, ai) || !ComputerUtilCost.canPayCost(w, ai, false));
         return !waiting.isEmpty() && gains(ai, waiting, price, mana, least) && !almostWon(ai) && !ComputerUtil.aiLifeInDanger(ai, true, 0);
     }
 
     private static boolean gains(final Player ai, final List<SpellAbility> waiting, final int price, final int mana, final int least) {
         final int without = mostMana(ai, waiting, mana);
+        if (least == MINOR) {
+            return without > mostMana(ai, waiting, mana - price);
+        }
         // one more mana is no reason to keep a dragon in hand for two small creatures
         final boolean dearest = least == 1 && waiting.stream().noneMatch(w -> price(ai, w) > price);
         return without > 0 && without - price - mostMana(ai, waiting, mana - price) >= (dearest ? 2 : least);
@@ -164,6 +185,37 @@ final class TurnPlan {
         }
         final boolean ability = sa.isActivatedAbility();
         return combat || host.isAura() ? 2 : ability ? 0 : 1;
+    }
+
+    /** Something for the upkeep: the script says so, or the card that is put on top of the library is drawn next. */
+    private static boolean belongsBeforeTheDraw(final SpellAbility sa) {
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            if (part.hasParam("ActivationPhases") || "Library".equals(part.getParam("Destination")) || part.getParamOrDefault("AILogic", "").contains("Upkeep")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Lathliss: +1/+0 for all Dragons, at instant speed. */
+    private static boolean onlyAddsPower(final SpellAbility sa) {
+        return sa.isActivatedAbility() && sa.getApi() == ApiType.PumpAll && sa.getSubAbility() == null && sa.hasParam("NumAtt") && !sa.isCurse()
+                && !sa.hasParam("KW") && "0".equals(sa.getParamOrDefault("NumDef", "0").replace("+", "")) && !"True".equals(sa.getParam("SorcerySpeed"));
+    }
+
+    /** A creature tapped, some life, a little more power: all of it only for this turn. */
+    private static boolean isMinor(final SpellAbility sa) {
+        if (!sa.isActivatedAbility()) {
+            return false;
+        }
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            final ApiType api = part.getApi();
+            if (api != ApiType.Tap && api != ApiType.GainLife && api != ApiType.Pump && api != ApiType.PumpAll && api != ApiType.ChooseColor
+                    && api != ApiType.Scry && api != ApiType.Surveil && api != ApiType.Debuff && api != ApiType.Cleanup || "Permanent".equals(part.getParam("Duration"))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The creatures that can attack are close to ending the game: then everything for the attack. */
