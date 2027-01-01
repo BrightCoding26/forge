@@ -96,11 +96,15 @@ public final class Overlooked {
     /** A creature has been in hand for so long that its moment is not worth more waiting. */
     public static boolean heldTooLong(final Player ai, final Card card, final int turns) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
-        if (AiController.DEBUG_CAST_AI && ph.is(PhaseType.MAIN2, ai)) {
-            System.out.println("CastAiDebug: HELD " + card.getName() + " zone " + card.getZone() + " turn " + ph.getTurn() + " since " + card.getTurnInZone() + " lands " + ai.getLandsInPlay().size() + " cmc " + card.getCMC());
+        if (!AiController.fixesCastVetoes(ai) || !ph.is(PhaseType.MAIN2, ai) || !ai.getGame().getStack().isEmpty() || ai.getLandsInPlay().size() <= card.getCMC()) {
+            return false;
         }
-        return AiController.fixesCastVetoes(ai) && card.isInZone(ZoneType.Hand) && ph.is(PhaseType.MAIN2, ai) && ai.getGame().getStack().isEmpty()
-                && ph.getTurn() - card.getTurnInZone() >= turns && ai.getLandsInPlay().size() > card.getCMC();
+        for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
+            if (c.equals(card)) { // the card that is asked about may be a copy, which is in no zone
+                return ph.getTurn() - c.getTurnInZone() >= turns;
+            }
+        }
+        return false;
     }
 
     /** Choco-Comet: "X damage to any target. Create a 2/2 Bird." */
