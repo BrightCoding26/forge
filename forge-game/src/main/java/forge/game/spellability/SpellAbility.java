@@ -1403,6 +1403,13 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         return isTrigger() && !isOptionalTrigger();
     }
 
+    /** What the AI does not aim at while it looks for another target (a creature with ward it has no mana for); null otherwise. */
+    private java.util.Collection<GameObject> avoidedTargets;
+
+    public final void setAvoidedTargets(final java.util.Collection<GameObject> avoided) {
+        avoidedTargets = avoided;
+    }
+
     public final boolean canTarget(final GameObject entity) {
         return canTarget(entity, false);
     }
@@ -1415,6 +1422,9 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         // 115.5. A spell or ability on the stack is an illegal target for itself.
         // (This covers the spell case.)
         if (rootAbility.isSpell() && rootAbility.getHostCard() == entity) {
+            return false;
+        }
+        if (rootAbility.avoidedTargets != null && !fizzleCheck && rootAbility.avoidedTargets.contains(entity)) {
             return false;
         }
 

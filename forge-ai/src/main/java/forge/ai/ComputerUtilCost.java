@@ -866,7 +866,7 @@ public class ComputerUtilCost {
      * "Whenever it becomes the target of a spell or ability an opponent controls, counter that spell or ability unless its
      * controller pays {N}" on an opposing permanent that does not use the Ward keyword (Unsettled Mariner, #4054).
      */
-    private static Cost targetingTax(final Card tgt, final Player attacker) {
+    static Cost targetingTax(final Card tgt, final Player attacker) {
         if (!tgt.isInPlay() || !tgt.getController().isOpponentOf(attacker)) {
             return null;
         }

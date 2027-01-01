@@ -1343,7 +1343,8 @@ public class AiController {
             Sentry.setExtra("Card", card.getName());
             Sentry.setExtra("SA", sa.toString());
 
-            final AiAbilityDecision apiDecision = SpellPlans.notForNothing(player, sa, SpellApiToAi.Converter.get(sa).canPlayWithSubs(player, sa));
+            final AiAbilityDecision apiDecision = WardPrice.withoutDearTargets(player, sa,
+                    () -> SpellPlans.notForNothing(player, sa, SpellApiToAi.Converter.get(sa).canPlayWithSubs(player, sa)), AiAbilityDecision::willingToPlay);
             boolean canPlay = apiDecision.willingToPlay();
 
             // remove added extra
@@ -3976,7 +3977,7 @@ public class AiController {
         if (sa instanceof WrappedAbility)
             return doTrigger(((WrappedAbility) sa).getWrappedAbility(), mandatory);
         if (sa.getApi() != null)
-            return SpellApiToAi.Converter.get(sa).doTrigger(player, sa, mandatory);
+            return WardPrice.withoutDearTargets(player, sa, () -> SpellApiToAi.Converter.get(sa).doTrigger(player, sa, mandatory), does -> does);
         if (sa.getPayCosts().isFree() && !sa.usesTargeting()) {
             // For non-converted triggers (such as Cumulative Upkeep) that don't have costs or targets to worry about
             return true;
