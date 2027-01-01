@@ -499,6 +499,10 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
             return false;
         }
 
+        if (isMine && sa.hasParam("UnlessSwitched") && AiController.fixesCastVetoes(payer) && Modes.asksTooMuch(payer, sa, cost)) {
+            return false;
+        }
+
         return ComputerUtilCost.checkLifeCost(payer, cost, source, 4, sa)
                 && ComputerUtilCost.checkDamageCost(payer, cost, source, 4, sa)
                 && (isMine || ComputerUtilCost.checkSacrificeCost(payer, cost, source, sa))

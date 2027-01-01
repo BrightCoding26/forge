@@ -2934,6 +2934,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
     @Override
     public boolean willPayUnlessCost(Player payer, SpellAbility sa, Cost cost, boolean alreadyPaid, FCollectionView<Player> payers) {
         final Card host = sa.getHostCard();
+        if (sa.hasParam("UnlessSwitched") && payer.equals(sa.getActivatingPlayer()) && AiController.fixesCastVetoes(payer)) {
+            return super.willPayUnlessCost(payer, sa, cost, alreadyPaid, payers); // Jolted Awake: it is paid for to get the card
+        }
 
         int lifeLoss = 0;
         if (cost.hasSpecificCostType(CostDamage.class)) {

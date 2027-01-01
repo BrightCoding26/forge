@@ -216,6 +216,10 @@ public class DestroyAllAi extends SpellAbilityAi {
     @Override
     public boolean willPayUnlessCost(Player payer, SpellAbility sa, Cost cost, boolean alreadyPaid, FCollectionView<Player> payers) {
         final Card source = sa.getHostCard();
+        if (sa.hasParam("UnlessSwitched") && payer.equals(sa.getActivatingPlayer()) && AiController.fixesCastVetoes(payer)) {
+            // Wrath of the Skies: it is paid for to destroy them, not to save them
+            return !alreadyPaid && sa instanceof forge.game.spellability.AbilitySub sub && Modes.worth(payer, sub) > 0;
+        }
         if (payers.size() > 1) {
             if (alreadyPaid) {
                 return false;

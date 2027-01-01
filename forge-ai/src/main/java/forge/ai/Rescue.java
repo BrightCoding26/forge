@@ -112,6 +112,10 @@ final class Rescue {
         if (aimed == null || costsTooMuch(ai, sa)) {
             return null;
         }
+        final SpellAbility top = ai.getGame().getStack().isEmpty() ? null : ai.getGame().getStack().peekAbility();
+        if (top != null && (top.getApi() == ApiType.ChangeZone || top.getApi() == ApiType.ChangeZoneAll) && !"Graveyard".equals(top.getParam("Destination"))) {
+            return TaughtCards.no(AiPlayDecision.AnotherTime); // what is exiled, or goes back to the hand, does not die
+        }
         for (final Card c : Threatened.among(ai, null, CardLists.getTargetableCards(ai.getCreaturesInPlay(), aimed))) {
             if (!c.isToken() && Trade.value(c) >= WORTH_A_CARD && aimAt(sa, aimed, c)) {
                 return TaughtCards.yes();

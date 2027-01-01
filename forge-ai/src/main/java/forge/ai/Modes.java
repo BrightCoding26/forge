@@ -68,6 +68,26 @@ public final class Modes {
         return best;
     }
 
+    /** "You may sacrifice an artifact. If you do, draw a card": the AI always did, with its best artifact when it had no other. */
+    static boolean asksTooMuch(final Player ai, final SpellAbility sa, final forge.game.cost.Cost cost) {
+        final forge.game.cost.CostSacrifice give = cost.getCostPartByType(forge.game.cost.CostSacrifice.class);
+        if (give == null || give.payCostFromSource() || !known(sa)) {
+            return false;
+        }
+        final CardCollection own = LooseEnds.byValue(CardLists.filter(CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), give.getType().split(";"),
+                ai, sa.getHostCard(), sa), c -> c.canBeSacrificedBy(sa, true)));
+        int price = 0;
+        int n = give.getAbilityAmount(sa);
+        for (int i = own.size() - 1; i >= 0 && n > 0; i--, n--) {
+            price += own.get(i).isLand() ? 90 : Trade.value(own.get(i));
+        }
+        final int gain = worth(ai, sa);
+        if (AiController.DEBUG_CAST_AI) {
+            System.out.println("CastAiDebug: " + sa.getHostCard().getName() + " asks for a sacrifice worth " + price + " and gives " + gain + (price > gain + 20 ? ": no" : ": yes"));
+        }
+        return price > gain + 20;
+    }
+
     private static int loyaltyWorth(final Player ai, final SpellAbility sa) {
         final Card walker = sa.getHostCard();
         final forge.game.cost.CostPart cost = sa.getPayCosts().getCostParts().get(0);
