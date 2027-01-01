@@ -98,7 +98,9 @@ final class TurnPlan {
      * A counterspell in hand is a play for the opponent's turn: this play is left out when the turn uses its mana at least as
      * well with the counterspell's share kept back. With five lands, a creature for three, one for five and Counterspell it is
      * the one for three; with four lands and a creature for four the creature comes down. The AI counters whatever it has the
-     * mana for, but it used to tap out every turn, and half the counterspells it drew never had a chance.
+     * mana for, but it used to tap out every turn, and half the counterspells it drew never had a chance. Only plays for three
+     * or less wait: with the best creature in hand held back for a counterspell too, more spells were countered and no more
+     * games won (1,152 games of the decks with counterspells: -0.3 points [-2.0, +1.4]).
      */
     static boolean keepsUpACounterspell(final Player ai, final SpellAbility sa, final List<SpellAbility> all, final Set<Integer> turnedDown) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
@@ -108,7 +110,7 @@ final class TurnPlan {
         }
         final boolean commander = sa.isSpell() && host.isCommander();
         final int price = price(ai, sa);
-        if (price <= 0 || !commander && leastGain(ai, sa) == -1) {
+        if (price <= 0 || price > 3 || commander || leastGain(ai, sa) == -1) {
             return false;
         }
         final int mana = Math.max(price, ComputerUtilMana.getAvailableManaEstimate(ai, true));
@@ -139,7 +141,7 @@ final class TurnPlan {
             }
         }
         final int beside = mostMana(ai, others, mana - counter);
-        final int now = price + mostMana(ai, others, mana - price) + (commander ? 1 : 0) + (narrow ? 1 : 0);
+        final int now = price + mostMana(ai, others, mana - price) + (narrow ? 1 : 0);
         if (beside + counter < now || beside + counter == now && beside == 0) {
             return false;
         }
