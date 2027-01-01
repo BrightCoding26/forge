@@ -76,6 +76,7 @@ public class CharmAi extends SpellAbilityAi {
              * bonus choice(s) for the AI otherwise it might be too hard to ever fulfil
              * minimum choice requirements with canPlayAi() alone.
              */
+            bestFirst(sa, choices, ai, num);
             chosenList = min > 1 ? chooseMultipleOptionsAi(sa, choices, ai, min)
                     : chooseOptionsAi(sa, choices, ai, timingRight, num, min);
         }
@@ -120,6 +121,32 @@ public class CharmAi extends SpellAbilityAi {
         }
 
         return super.checkApiLogic(ai, sa);
+    }
+
+    /** The modes the AI would play now, the one worth most in front; the others stay behind them in the order they had. */
+    private void bestFirst(final SpellAbility sa, final List<AbilitySub> choices, final Player ai, final int num) {
+        if (!AiController.fixesCastVetoes(ai) || num >= choices.size() || sa.costHasManaX() || sa.hasParam("Pawprint")) {
+            return;
+        }
+        final Map<AbilitySub, Integer> worth = new java.util.IdentityHashMap<>();
+        int willing = 0;
+        for (final AbilitySub mode : choices) {
+            mode.setActivatingPlayer(ai);
+            final boolean plays = SpellApiToAi.Converter.get(mode).canPlayWithSubs(ai, mode).willingToPlay() && canPayForAdditionalMode(sa, Lists.newArrayList(), mode, ai);
+            willing += plays ? 1 : 0;
+            worth.put(mode, plays ? Modes.worth(ai, mode) : Integer.MIN_VALUE);
+        }
+        if (willing < 2) {
+            return;
+        }
+        if (AiController.DEBUG_CAST_AI) {
+            final StringBuilder line = new StringBuilder("CastAiDebug: modes of " + sa.getHostCard().getName() + ":");
+            for (final AbilitySub mode : choices) {
+                line.append(worth.get(mode) == Integer.MIN_VALUE ? "" : " | " + worth.get(mode) + " " + mode.getApi() + " " + mode.getTargets());
+            }
+            System.out.println(line);
+        }
+        choices.sort(java.util.Comparator.comparing(worth::get, java.util.Comparator.reverseOrder()));
     }
 
     private static AbilitySub untapMode(final List<AbilitySub> choices) {

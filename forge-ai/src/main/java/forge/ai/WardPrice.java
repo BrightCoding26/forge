@@ -49,6 +49,9 @@ final class WardPrice {
                 }
                 dear = tooDear(ai, sa);
                 if (dear.isEmpty()) {
+                    if (!sa.isTrigger() && worth(avoided) * 3 > worthOfTargets(sa) * 5 && affordsNextTurn(ai, sa, avoided)) {
+                        break; // the removal is for the dragon, and next turn there is the mana for it
+                    }
                     if (AiController.DEBUG_CAST_AI) {
                         System.out.println("CastAiDebug: " + sa.getHostCard().getName() + " is not aimed at " + avoided + ", whose ward is too dear, but at " + sa.getAllTargetChoices());
                     }
@@ -61,6 +64,34 @@ final class WardPrice {
         }
         sa.resetTargets();
         return decide.get();
+    }
+
+    private static int worth(final Iterable<? extends GameObject> objects) {
+        int most = 0;
+        for (final GameObject o : objects) {
+            most = o instanceof Card c ? Math.max(most, Trade.value(c)) : most;
+        }
+        return most;
+    }
+
+    private static int worthOfTargets(final SpellAbility sa) {
+        int most = 0;
+        for (final TargetChoices targets : sa.getAllTargetChoices()) {
+            most = Math.max(most, worth(targets.getTargetCards()));
+        }
+        return most;
+    }
+
+    private static boolean affordsNextTurn(final Player ai, final SpellAbility sa, final Set<GameObject> avoided) {
+        final int mana = ComputerUtilMana.getAvailableManaEstimate(ai, false) + 1;
+        final int price = sa.getPayCosts().getTotalMana() == null ? 0 : sa.getPayCosts().getTotalMana().getCMC();
+        for (final GameObject o : avoided) {
+            final Cost ward = o instanceof Card c ? c.hasKeyword(Keyword.WARD) ? ComputerUtilCard.getTotalWardCost(c) : ComputerUtilCost.targetingTax(c, ai) : null;
+            if (ward != null && ward.hasManaCost() && ward.hasOnlySpecificCostType(forge.game.cost.CostPartMana.class) && price + ward.getTotalMana().getCMC() <= mana) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The targets with a ward, if it is the ward that makes the spell too expensive. */

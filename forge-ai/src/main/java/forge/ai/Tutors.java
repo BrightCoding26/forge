@@ -124,7 +124,7 @@ final class Tutors {
     }
 
     /** What a sweeper takes of theirs, less what it takes of the AI's. */
-    private static int sweeps(final Player ai, final SpellAbility sa) {
+    static int sweeps(final Player ai, final SpellAbility sa) {
         final ApiType api = sa.getApi();
         final String valid = sa.getParamOrDefault(api == ApiType.ChangeZoneAll ? "ChangeType" : "ValidCards", "");
         if (api != ApiType.DestroyAll && api != ApiType.DamageAll && !(api == ApiType.ChangeZoneAll && "Battlefield".equals(sa.getParam("Origin")))
