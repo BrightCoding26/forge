@@ -3823,6 +3823,13 @@ public class AiController {
                         continue;
                     }
 
+                    if (fixCastVetoes && maxResults == 1 && TurnPlan.keepsUpACounterspell(player, sa, all, turnedDownInMain2)) {
+                        if (DEBUG_CAST_AI) {
+                            System.out.println("CastAiDebug: T" + game.getPhaseHandler().getTurn() + " " + game.getPhaseHandler().getPhase() + " "
+                                    + player.getName() + " keeps its mana for a counterspell: " + sa.getHostCard().getName() + " | " + sa.getApi() + " waits");
+                        }
+                        continue;
+                    }
                     if (fixCastVetoes && maxResults == 1 && TurnPlan.mustWait(player, sa, all, turnedDownInMain2)) {
                         if (DEBUG_CAST_AI) {
                             System.out.println("CastAiDebug: T" + game.getPhaseHandler().getTurn() + " " + game.getPhaseHandler().getPhase() + " "

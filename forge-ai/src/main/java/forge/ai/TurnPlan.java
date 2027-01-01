@@ -94,6 +94,71 @@ final class TurnPlan {
         return true;
     }
 
+    /**
+     * A counterspell in hand is a play for the opponent's turn: this play is left out when the turn uses its mana at least as
+     * well with the counterspell's share kept back. With five lands, a creature for three, one for five and Counterspell it is
+     * the one for three; with four lands and a creature for four the creature comes down. The AI counters whatever it has the
+     * mana for, but it used to tap out every turn, and half the counterspells it drew never had a chance.
+     */
+    static boolean keepsUpACounterspell(final Player ai, final SpellAbility sa, final List<SpellAbility> all, final Set<Integer> turnedDown) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final Card host = sa.getHostCard();
+        if (!ph.isPlayerTurn(ai) || !ph.getPhase().isMain() || !ai.getGame().getStack().isEmpty() || host == null || sa.isPwAbility()) {
+            return false;
+        }
+        final boolean commander = sa.isSpell() && host.isCommander();
+        final int price = price(ai, sa);
+        if (price <= 0 || !commander && leastGain(sa) == -1) {
+            return false;
+        }
+        final int mana = Math.max(price, ComputerUtilMana.getAvailableManaEstimate(ai, true));
+        int counter = 0;
+        boolean narrow = false;
+        for (final SpellAbility other : all) {
+            if (other.isSpell() && other.getApi() == ApiType.Counter && other.usesTargeting() && !other.costHasManaX() && other.getHostCard() != null
+                    && !other.getHostCard().equals(host) && other.getHostCard().isInZone(ZoneType.Hand)) {
+                other.setActivatingPlayer(ai);
+                final int its = price(ai, other);
+                if (its > 0 && its <= mana && (counter == 0 || its < counter) && ComputerUtilCost.canPayCost(other, ai, false)) {
+                    counter = its;
+                    narrow = !isBroad(other);
+                }
+            }
+        }
+        if (counter == 0 || mana - price >= counter) {
+            return false;
+        }
+        final List<SpellAbility> others = new ArrayList<>();
+        for (final SpellAbility other : all) {
+            if (isPermanentInHand(ai, other) && !turnedDown.contains(other.getHostCard().getId()) && !other.getHostCard().equals(host)
+                    && others.stream().noneMatch(w -> w.getHostCard().equals(other.getHostCard()))) {
+                other.setActivatingPlayer(ai);
+                if (ComputerUtilCost.canPayCost(other, ai, false)) {
+                    others.add(other);
+                }
+            }
+        }
+        final int beside = mostMana(ai, others, mana - counter);
+        final int now = price + mostMana(ai, others, mana - price) + (commander ? 1 : 0) + (narrow ? 1 : 0);
+        if (beside + counter < now || beside + counter == now && beside == 0) {
+            return false;
+        }
+        int theirHand = 0;
+        int theirPower = 0;
+        for (final Player opponent : ai.getOpponents()) {
+            theirHand += opponent.getCardsIn(ZoneType.Hand).size() + opponent.getCardsIn(ZoneType.Command).size();
+            theirPower += opponent.getCreaturesInPlay().stream().mapToInt(LooseEnds::power).sum();
+        }
+        final int power = ai.getCreaturesInPlay().stream().mapToInt(LooseEnds::power).sum();
+        return theirHand > 0 && theirPower < power + 4 && !almostWon(ai) && !ComputerUtil.aiLifeInDanger(ai, true, 0);
+    }
+
+    /** Counters any spell, or any creature or noncreature spell. */
+    private static boolean isBroad(final SpellAbility counter) {
+        final String what = counter.getParamOrDefault("ValidTgts", "Card");
+        return "Card".equals(what) || what.startsWith("Creature") || what.startsWith("Card.nonCreature");
+    }
+
     private static void note(final Player ai, final SpellAbility sa, final String why) {
         if (AiController.DEBUG_CAST_AI) {
             System.out.println("CastAiDebug: T" + ai.getGame().getPhaseHandler().getTurn() + " " + ai.getGame().getPhaseHandler().getPhase() + " "
