@@ -4322,6 +4322,8 @@ public class AiController {
             int powerEven = Aggregates.sum(CardLists.filter(hand, CardPredicates.evenCMC()), Card::getNetPower);
             int powerOdd = Aggregates.sum(CardLists.filter(hand, CardPredicates.oddCMC()), Card::getNetPower);
             return powerOdd > powerEven;
+        } else if (aiLogic.isEmpty() && fixesCastVetoes() && SpellPlans.choosesParityOfCreatures(sa)) {
+            return SpellPlans.oddHitsMore(player);
         } else if (aiLogic.isEmpty() && fixesCastVetoes()) {
             return EnteringChoice.oddIsLikelier(player); // Gollum, Riddle Master: what the opponent has cast so far
         }

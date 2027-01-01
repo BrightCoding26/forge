@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.game.ability.ApiType;
 import com.google.common.collect.Lists;
 import forge.ai.*;
 import forge.ai.simulation.FlickerLoopPlan;
@@ -141,6 +142,8 @@ public class CharmAi extends SpellAbilityAi {
             Collections.reverse(choices);
         }
         int pawprintAmount = 0;
+        final boolean countsPawprints = pawprintLimit > 0 && AiController.fixesCastVetoes(ai);
+        final List<AbilitySub> modes = Lists.newArrayList(choices);
 
         // First pass using standard canPlayAi() for good choices
         for (AbilitySub sub : choices) {
@@ -194,12 +197,25 @@ public class CharmAi extends SpellAbilityAi {
             for (AbilitySub sub : choices) {
                 handleDependentModes(sa, chosen, sub);
                 sub.setActivatingPlayer(ai);
+                if (countsPawprints && pawprintAmount + pawprints(sub) > pawprintLimit) {
+                    continue; // Season of Gathering: three modes for six, and it may only spend five
+                }
                 if (SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay()
                         && canPayForAdditionalMode(sa, chosen, sub, ai)) {
                     chosen.add(sub);
+                    pawprintAmount += countsPawprints ? pawprints(sub) : 0;
                     if (chosen.size() == num) {
                         break;
                     }
+                }
+            }
+        }
+        if (countsPawprints && !chosen.isEmpty() && sa.hasParam("CanRepeatModes")) {
+            for (final AbilitySub sub : modes) { // the more expensive ones first
+                while (repeats(sub) && chosen.size() < num && pawprints(sub) > 0 && pawprintAmount + pawprints(sub) <= pawprintLimit
+                        && (chosen.contains(sub) || SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay())) {
+                    chosen.add(sub);
+                    pawprintAmount += pawprints(sub);
                 }
             }
         }
@@ -209,6 +225,16 @@ public class CharmAi extends SpellAbilityAi {
         }
         sa.setSubAbility(null);
         return chosen;
+    }
+
+    private static int pawprints(final AbilitySub mode) {
+        return AbilityUtils.calculateAmount(mode.getHostCard(), mode.getParamOrDefault("Pawprint", "0"), mode);
+    }
+
+    /** What is as good the second time: a card, a token, a counter. */
+    private static boolean repeats(final AbilitySub mode) {
+        return !mode.usesTargeting() && (mode.getApi() == ApiType.Draw || mode.getApi() == ApiType.Token
+                || mode.getApi() == ApiType.PutCounter || mode.getApi() == ApiType.Dig);
     }
 
     private List<AbilitySub> chooseTriskaidekaphobia(List<AbilitySub> choices, final Player ai) {

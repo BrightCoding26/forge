@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.game.ability.ApiType;
 import com.google.common.collect.Lists;
 import forge.ai.*;
 import forge.card.MagicColor;
@@ -39,6 +40,17 @@ public class ChooseGenericAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision checkApiLogic(final Player ai, final SpellAbility sa) {
+        if ("BestOption".equals(sa.getParam("AILogic")) && AiController.fixesCastVetoes(ai)) {
+            // Season of Gathering: destroy all artifacts or all enchantments. It took the first when neither was any good
+            final List<AbilitySub> options = sa.getAdditionalAbilityList("Choices");
+            if (options.stream().allMatch(o -> o.getApi() == ApiType.DestroyAll)
+                    && options.stream().noneMatch(o -> SpellApiToAi.Converter.get(o).canPlayWithSubs(ai, o).willingToPlay())) {
+                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+            }
+        }
+        if (sa.isTrigger() && SpellPlans.landOrSpell(ai, sa.getAdditionalAbilityList("Choices")) != null) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay); // Cunning Azurescale
+        }
         if (sa.hasParam("AILogic")) {
             // This is equivalent to what was here before but feels bad
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
@@ -107,6 +119,10 @@ public class ChooseGenericAi extends SpellAbilityAi {
             final SpellAbility harvest = SpellPlans.landOrSpell(player, spells);
             if (harvest != null) {
                 return harvest;
+            }
+            final SpellAbility robbery = SpellPlans.discardOrLand(player, spells);
+            if (robbery != null) {
+                return robbery;
             }
             return spells.get(0);
         } else if ("Random".equals(logic)) {

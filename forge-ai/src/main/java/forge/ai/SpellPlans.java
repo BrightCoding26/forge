@@ -1,5 +1,7 @@
 package forge.ai;
 
+import forge.game.card.CardCollectionView;
+import forge.card.CardType;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
@@ -40,6 +42,13 @@ public final class SpellPlans {
         if (revealsForLife(sa)) {
             return ai.getLife() >= LIFE_TO_REVEAL && quiet(ai) && (ownMain(ai) || endOfTheirTurn(ai)) ? yes() : no(AiPlayDecision.AnotherTime);
         }
+        if (sa.getApi() == ApiType.GenericChoice && landOrSpell(ai, sa.getAdditionalAbilityList("Choices")) != null) {
+            return quiet(ai) && (sa.getHostCard().isInstant() && !ai.getGame().getPhaseHandler().isPlayerTurn(ai) ? endOfTheirTurn(ai) : ownMain(ai))
+                    ? yes() : no(AiPlayDecision.AnotherTime);
+        }
+        if (sa.getApi() == ApiType.Proliferate && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.Draw) {
+            return ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai) && quiet(ai) ? yes() : no(AiPlayDecision.WaitForMain2);
+        }
         final Integer gain = sweepGain(ai, sa);
         if (gain != null) {
             return !ownMain(ai) || !quiet(ai) ? no(AiPlayDecision.AnotherTime)
@@ -48,7 +57,20 @@ public final class SpellPlans {
         switch (sa.getHostCard().getName()) {
         case "Day of Black Sun":
             return dayOfBlackSun(ai, sa);
-        case "Abundant Harvest":
+        case "Moonmist":
+            return SpellApiToAi.Converter.get(ApiType.Fog).canPlay(ai, sa);
+        case "Highway Robbery":
+            return highwayRobbery(ai);
+        case "Smell Fear":
+            return smellFear(ai, sa);
+        case "Spinning Wheel Kick":
+            return spinningWheelKick(ai, sa);
+        case "Friendly Rivalry":
+            return friendlyRivalry(ai, sa);
+        case "Random Encounter":
+            return randomEncounter(ai);
+        case "Commandeer":
+            return commandeer(ai, sa);
         case "Unexpected Results":
             return ownMain(ai) && quiet(ai) ? yes() : no(AiPlayDecision.AnotherTime);
         case "Expropriate":
@@ -102,6 +124,21 @@ public final class SpellPlans {
             return keepingOneOfEach(ai, nonland, false);
         case "Winnowing":
             return winnowing(ai);
+        case "Extinction Event":
+            return Math.max(byParity(ai, true), byParity(ai, false));
+        case "Widespread Brutality":
+            return widespreadBrutality(ai);
+        case "No Witnesses":
+            return lost(ai, dies.and(Card::isCreature), 0, 0);
+        case "Consumed by History":
+            return lost(ai, c -> c.isCreature() && c.canBeDestroyed() && ComputerUtilCombat.getEnoughDamageToKill(c, 3, c, false) <= 3, 0, 0);
+        case "Stick Together":
+            return keepingAParty(ai);
+        case "Slaughter the Strong":
+        case "Destined Confrontation":
+            return keepingPower(ai, 4);
+        case "The Great Aurora":
+            return 100 + lost(ai, nonland, 0, 0); // everyone draws as many as they shuffled in
         case "Single Combat":
             return lost(ai, c -> c.isCreature() || c.isPlaneswalker(), 1, 1);
         case "Consuming Tide":
@@ -116,6 +153,60 @@ public final class SpellPlans {
         default:
             return null;
         }
+    }
+
+    private static int byParity(final Player ai, final boolean odd) {
+        return lost(ai, c -> c.isCreature() && (c.getCMC() % 2 == 1) == odd, 0, 0);
+    }
+
+    /** Extinction Event: exile every creature with an odd or an even mana value. */
+    public static boolean choosesParityOfCreatures(final SpellAbility sa) {
+        return sa.getHostCard() != null && sa.getHostCard().getName().equals("Extinction Event");
+    }
+
+    public static boolean oddHitsMore(final Player ai) {
+        return byParity(ai, true) > byParity(ai, false);
+    }
+
+    /** Two counters on an Army, which then deals its power to every creature that is none; the Army is worth a card itself. */
+    private static int widespreadBrutality(final Player ai) {
+        final int power = 2 + ai.getCreaturesInPlay().stream().filter(c -> c.getType().hasCreatureType("Army"))
+                .mapToInt(Card::getNetPower).max().orElse(0);
+        return 120 + lost(ai, c -> c.isCreature() && !c.getType().hasCreatureType("Army") && c.canBeDestroyed()
+                && ComputerUtilCombat.getEnoughDamageToKill(c, power, c, false) <= power, 0, 0);
+    }
+
+    /** Each player keeps a Cleric, a Rogue, a Warrior and a Wizard at most. */
+    private static int keepingAParty(final Player ai) {
+        int gain = 0;
+        for (final Player p : ai.getGame().getPlayers()) {
+            final CardCollection gone = new CardCollection(p.getCreaturesInPlay());
+            gone.sort((a, b) -> Integer.compare(value(b), value(a)));
+            for (final String type : CardType.Constant.PARTY_TYPES) {
+                gone.stream().filter(c -> c.getType().hasCreatureType(type)).findFirst().ifPresent(gone::remove);
+            }
+            final int lost = gone.stream().mapToInt(SpellPlans::value).sum();
+            gain += p.equals(ai) ? -lost : lost;
+        }
+        return gain;
+    }
+
+    /** Each player keeps creatures with a total power of {@code most}: the best selection of them. */
+    private static int keepingPower(final Player ai, final int most) {
+        int gain = 0;
+        for (final Player p : ai.getGame().getPlayers()) {
+            final int[] kept = new int[most + 1];
+            int all = 0;
+            for (final Card c : p.getCreaturesInPlay()) {
+                final int power = Math.max(0, c.getNetPower());
+                all += value(c);
+                for (int i = most; i >= power; i--) {
+                    kept[i] = Math.max(kept[i], kept[i - power] + value(c));
+                }
+            }
+            gain += p.equals(ai) ? kept[most] - all : all - kept[most];
+        }
+        return gain;
     }
 
     /** Everyone loses what {@code hit} says but for the best few of it. */
@@ -278,13 +369,14 @@ public final class SpellPlans {
     // -- one card each -----------------------------------------------------------------------
 
     /** Abundant Harvest: a land while it is short of them, a spell after that. Null when that is not the choice. */
-    public static SpellAbility landOrSpell(final Player ai, final List<SpellAbility> modes) {
+    public static SpellAbility landOrSpell(final Player ai, final List<? extends SpellAbility> modes) {
         SpellAbility land = null;
         SpellAbility spell = null;
         for (final SpellAbility mode : modes) {
-            if (mode.getApi() == ApiType.DigUntil && "Card.Land".equals(mode.getParam("Valid"))) {
+            final String what = mode.getApi() == ApiType.DigUntil ? mode.getParam("Valid") : mode.getApi() == ApiType.Seek ? mode.getParam("Type") : "";
+            if ("Card.Land".equals(what)) {
                 land = mode;
-            } else if (mode.getApi() == ApiType.DigUntil && "Card.nonLand".equals(mode.getParam("Valid"))) {
+            } else if ("Card.nonLand".equals(what)) {
                 spell = mode;
             }
         }
@@ -294,6 +386,145 @@ public final class SpellPlans {
         final int inHand = CardLists.count(ai.getCardsIn(ZoneType.Hand), Card::isLand);
         final int lands = ai.getLandsInPlay().size() + inHand;
         return lands < 4 || (lands < 6 && inHand == 0) ? land : spell;
+    }
+
+    /** Discard a card or sacrifice a land, and draw two. */
+    private static AiAbilityDecision highwayRobbery(final Player ai) {
+        if (!ownMain(ai) || !quiet(ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        return ai.getCardsIn(ZoneType.Hand).size() >= 2 || ai.getLandsInPlay().size() >= 6 ? yes() : no(AiPlayDecision.CostNotAcceptable);
+    }
+
+    /** Highway Robbery: the card that is discarded is a land or the worst in hand, so that comes first. Null when it is not that choice. */
+    public static SpellAbility discardOrLand(final Player ai, final List<? extends SpellAbility> modes) {
+        if (!AiController.fixesCastVetoes(ai) || modes.size() != 2 || modes.stream().anyMatch(m -> m.getApi() != ApiType.Draw || !m.hasParam("UnlessSwitched"))) {
+            return null;
+        }
+        final SpellAbility discard = modes.stream().filter(m -> m.getParamOrDefault("UnlessCost", "").startsWith("Discard")).findFirst().orElse(null);
+        final SpellAbility land = modes.stream().filter(m -> m.getParamOrDefault("UnlessCost", "").startsWith("Sac<1/Land")).findFirst().orElse(null);
+        return discard == null || land == null ? null : ai.getCardsIn(ZoneType.Hand).isEmpty() ? land : discard;
+    }
+
+    // -- fights ------------------------------------------------------------------------------
+
+    private static boolean kills(final Card source, final Card c) {
+        return c.canBeDestroyed() && source.getNetPower() > 0 && (source.hasKeyword(Keyword.DEATHTOUCH) && !c.isPlaneswalker()
+                || ComputerUtilCombat.getEnoughDamageToKill(c, source.getNetPower(), source, false) <= source.getNetPower());
+    }
+
+    /** Proliferate, and the fight that gains the most. */
+    private static AiAbilityDecision smellFear(final Player ai, final SpellAbility sa) {
+        final SpellAbility fighter = sa.getSubAbility();
+        final SpellAbility fight = fighter == null ? null : fighter.getSubAbility();
+        if (!ownMain(ai) || !quiet(ai) || fight == null) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        fighter.resetTargets();
+        fight.resetTargets();
+        Card mine = null;
+        Card theirs = null;
+        int most = 60;
+        for (final Card a : CardUtil.getValidCardsToTarget(fighter)) {
+            for (final Card b : ai.getOpponents().getCreaturesInPlay()) {
+                final int gain = (kills(a, b) ? value(b) : 0) - (kills(b, a) ? value(a) : 0);
+                if (a.getController().equals(ai) && gain > most && b.canBeTargetedBy(fight)) {
+                    mine = a;
+                    theirs = b;
+                    most = gain;
+                }
+            }
+        }
+        if (mine == null) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        fighter.getTargets().add(mine);
+        fight.getTargets().add(theirs);
+        return yes();
+    }
+
+    /** One or two of the AI's creatures, the second a legendary one, deal their power to an opponent's. */
+    private static AiAbilityDecision friendlyRivalry(final Player ai, final SpellAbility sa) {
+        final SpellAbility second = sa.getSubAbility();
+        final SpellAbility damage = second == null ? null : second.getSubAbility();
+        if (!quiet(ai) || !(ownMain(ai) || endOfTheirTurn(ai)) || damage == null) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        second.resetTargets();
+        damage.resetTargets();
+        final CardCollection first = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.getController().equals(ai) && c.getNetPower() > 0);
+        first.sort((a, b) -> Integer.compare(b.getNetPower(), a.getNetPower()));
+        if (first.isEmpty()) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        final Card one = first.get(0);
+        final Card two = first.stream().filter(c -> c != one && c.getType().isLegendary() && c.canBeTargetedBy(second)).findFirst().orElse(null);
+        final int power = one.getNetPower() + (two == null ? 0 : two.getNetPower());
+        final Card hit = ai.getOpponents().getCreaturesInPlay().stream().filter(c -> c.canBeTargetedBy(damage) && value(c) >= 120
+                && (kills(one, c) || c.canBeDestroyed() && ComputerUtilCombat.getEnoughDamageToKill(c, power, one, false) <= power))
+                .max((a, b) -> Integer.compare(value(a), value(b))).orElse(null);
+        if (hit == null) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(one);
+        if (two != null && !kills(one, hit)) {
+            second.getTargets().add(two);
+        }
+        damage.getTargets().add(hit);
+        return yes();
+    }
+
+    /** The creatures among four random cards attack once: before combat, in a deck with enough of them. */
+    private static AiAbilityDecision randomEncounter(final Player ai) {
+        final CardCollectionView library = ai.getCardsIn(ZoneType.Library);
+        final long creatures = library.stream().filter(Card::isCreature).count();
+        return !ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai) || !quiet(ai) ? no(AiPlayDecision.AnotherTime)
+                : library.size() > 8 && creatures * 4 >= library.size() ? yes() : no(AiPlayDecision.CantPlayAi);
+    }
+
+    /** Gain control of a noncreature spell: one that stays in play, or that gives its player cards or tokens. */
+    private static AiAbilityDecision commandeer(final Player ai, final SpellAbility sa) {
+        final SpellAbility top = quiet(ai) ? null : ai.getGame().getStack().peekAbility();
+        if (top == null || !top.isSpell() || !top.getActivatingPlayer().isOpponentOf(ai)) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        sa.resetTargets();
+        final Card spell = top.getHostCard();
+        final boolean worthIt = spell.isPermanent() ? !spell.isAura()
+                : top.getApi() == ApiType.Draw || top.getApi() == ApiType.Token || top.getApi() == ApiType.AddTurn;
+        if (!worthIt || spell.getCMC() < 4 || !sa.canTargetSpellAbility(top)) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.getTargets().add(top);
+        return yes();
+    }
+
+    /** A creature deals its power to each of X creatures or planeswalkers: as many as it kills and the mana pays for. */
+    private static AiAbilityDecision spinningWheelKick(final Player ai, final SpellAbility sa) {
+        final SpellAbility damage = sa.getSubAbility();
+        if (!ownMain(ai) || !quiet(ai) || damage == null) {
+            return no(AiPlayDecision.AnotherTime);
+        }
+        final int most = ComputerUtilCost.setMaxXValue(sa, ai, false);
+        sa.resetTargets();
+        damage.resetTargets();
+        final Card kicker = CardUtil.getValidCardsToTarget(sa).stream().filter(c -> c.getController().equals(ai))
+                .max((a, b) -> Integer.compare(a.getNetPower(), b.getNetPower())).orElse(null);
+        if (most < 1 || kicker == null) {
+            return no(AiPlayDecision.CantAffordX);
+        }
+        sa.getTargets().add(kicker);
+        final CardCollection hit = CardLists.filter(ai.getOpponents().getCardsIn(ZoneType.Battlefield),
+                c -> (c.isCreature() || c.isPlaneswalker()) && c.canBeTargetedBy(damage) && kills(kicker, c));
+        hit.sort((a, b) -> Integer.compare(value(b), value(a)));
+        final List<Card> chosen = hit.subList(0, Math.min(hit.size(), most));
+        if (chosen.stream().mapToInt(SpellPlans::value).sum() < 120) {
+            return no(AiPlayDecision.TargetingFailed);
+        }
+        sa.setXManaCostPaid(chosen.size());
+        damage.getTargets().addAll(chosen);
+        return yes();
     }
 
     /** Cascade from the hand; again from the graveyard only for a land it does not need any more. */
