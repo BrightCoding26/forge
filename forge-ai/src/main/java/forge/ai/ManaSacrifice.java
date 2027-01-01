@@ -63,6 +63,12 @@ public final class ManaSacrifice {
         return null;
     }
 
+    /** Lotus Ring: a real creature that gives itself up for mana. Not a token that was made for it. */
+    private static boolean givesItselfUp(final Player ai, final SpellAbility ma) {
+        return ma != null && ai != null && ai.isAI() && AiController.fixesCastVetoes(ai) && ma.isManaAbility() && ma.getHostCard() != null
+                && ma.getHostCard().isCreature() && !ma.getHostCard().isToken() && ComputerUtilCost.isSacrificeSelfCost(ma.getPayCosts());
+    }
+
     /** Whether this is a mana ability that sacrifices a permanent other than its own source. */
     public static boolean isSacrificeMana(final SpellAbility ma) {
         return sacrificePart(ma) != null;
@@ -74,6 +80,10 @@ public final class ManaSacrifice {
      */
     public static boolean worthIt(final Player ai, final SpellAbility ma, final SpellAbility paidFor) {
         final CostSacrifice part = sacrificePart(ma);
+        if (part == null && paidFor != null && givesItselfUp(ai, ma)) {
+            final int lost = sacrificeValue(ai, ma.getHostCard());
+            return lost <= FODDER_MAX || !ma.getHostCard().isCommander() && worth(ai, paidFor) >= lost + MARGIN;
+        }
         if (part == null || ai == null || !ai.isAI() || paidFor == null || paidFor.isManaAbility()) {
             return true;
         }
@@ -93,6 +103,11 @@ public final class ManaSacrifice {
         } catch (final RuntimeException e) {
             return true; // a refinement only: the old behaviour is the fallback
         }
+    }
+
+    /** A creature that is worth more than its mana: no plan may count on that mana. */
+    static boolean keepsItself(final Player ai, final SpellAbility ma) {
+        return givesItselfUp(ai, ma) && sacrificeValue(ai, ma.getHostCard()) > FODDER_MAX;
     }
 
     /** Whether the mana of this ability can be planned on: something that costs next to nothing can be given up. */

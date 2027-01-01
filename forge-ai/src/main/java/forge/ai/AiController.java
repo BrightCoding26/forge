@@ -3682,6 +3682,7 @@ public class AiController {
         final long deadlineNanos = AITimeoutTracker.deadlineNanos(aiId, timeoutNanos);
         FutureTask<List<SpellAbility>> future = new FutureTask<>(() -> {
             final List<SpellAbility> approvedPlays = new ArrayList<>();
+            final List<SpellAbility> waited = new ArrayList<>();
             // the eval thread aborts itself at the shared deadline (or when cancelled) instead of running on as a zombie
             final Object evalLimit = AITimeoutTracker.arm(deadlineNanos, true);
             try {
@@ -3788,8 +3789,11 @@ public class AiController {
 
                     if (fixCastVetoes && maxResults == 1 && TurnPlan.mustWait(player, sa, all, turnedDownInMain2)) {
                         if (DEBUG_CAST_AI) {
-                            System.out.println("CastAiDebug: T" + game.getPhaseHandler().getTurn() + " " + player.getName()
-                                    + " keeps its mana for the second main phase: " + sa.getHostCard().getName() + " | " + sa.getApi() + " waits");
+                            System.out.println("CastAiDebug: T" + game.getPhaseHandler().getTurn() + " " + game.getPhaseHandler().getPhase() + " "
+                                    + player.getName() + " keeps its mana for other cards: " + sa.getHostCard().getName() + " | " + sa.getApi() + " waits");
+                        }
+                        if (game.getPhaseHandler().is(PhaseType.MAIN2)) {
+                            waited.add(sa);
                         }
                         continue;
                     }
@@ -3798,6 +3802,16 @@ public class AiController {
                     approvedPlays.add(sa);
                     if (approvedPlays.size() >= maxResults) {
                         break;
+                    }
+                }
+
+                // what it waited for is not cast after all
+                for (final SpellAbility sa : waited) {
+                    if (!approvedPlays.isEmpty()) {
+                        break;
+                    }
+                    if (playDecision(sa) == AiPlayDecision.WillPlay) {
+                        approvedPlays.add(sa);
                     }
                 }
 

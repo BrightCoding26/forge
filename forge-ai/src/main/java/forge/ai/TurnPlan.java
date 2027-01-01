@@ -18,7 +18,9 @@ import forge.game.zone.ZoneType;
  * The mana of the whole turn. Creatures and most other permanents wait for the second main phase, so whatever the AI
  * likes in the first one used to take their mana: it paid five to level up Fighter Class with Isshin and two cheap
  * creatures in hand. Here a play of the first main phase waits when the permanents in hand would use clearly more mana
- * without it. Nothing is lost by that: in the second main phase it is judged again, after them.
+ * without it. Nothing is lost by that: in the second main phase it is judged again, after them. In the second main phase
+ * itself a cheap play waits for a dearer one that it would keep in hand (Artificer's Assistant before Chrome Host
+ * Seedshark with three lands), and a dear one for two cheaper ones that use all the mana.
  */
 final class TurnPlan {
     private TurnPlan() {
@@ -34,15 +36,16 @@ final class TurnPlan {
     }
 
     /**
-     * Whether this play, approved for the first main phase, should wait for the second. all: everything the AI could play
-     * now; turnedDown: the cards it would rather keep, see {@link #remember}.
+     * Whether this play, approved for a main phase, should wait for others that use more mana. all: everything the AI could
+     * play now; turnedDown: the cards it would rather keep, see {@link #remember}.
      */
     static boolean mustWait(final Player ai, final SpellAbility sa, final List<SpellAbility> all, final Set<Integer> turnedDown) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
-        if (!ph.is(PhaseType.MAIN1, ai) || !ai.getGame().getStack().isEmpty() || sa.isPwAbility()) {
+        final boolean afterCombat = ph.is(PhaseType.MAIN2, ai);
+        if (!afterCombat && !ph.is(PhaseType.MAIN1, ai) || !ai.getGame().getStack().isEmpty() || sa.isPwAbility()) {
             return false;
         }
-        final int least = leastGain(sa);
+        final int least = afterCombat ? Math.min(1, leastGain(sa)) : leastGain(sa);
         final int price = least < 0 ? 0 : price(ai, sa);
         if (price <= 0) {
             return false;
