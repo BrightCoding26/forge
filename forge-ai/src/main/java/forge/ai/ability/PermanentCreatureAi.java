@@ -169,6 +169,8 @@ public class PermanentCreatureAi extends PermanentAi {
         } else if (isCommander && isMyMain1OrLater) {
             // Don't hold out specifically if this card is a commander, since otherwise it leads to stupid AI choices
             return true;
+        } else if (hasETBTrigger && canCastAtOppTurn && !valuableBlocker && FlashTiming.waits(ai, card)) {
+            return FlashTiming.isMoment(ai, card);
         } else if (wantToCastInMain1) {
             // Would rather cast it in Main 1 or as soon as possible anyway, so go for it
             return isMyMain1OrLater;
@@ -178,8 +180,6 @@ public class PermanentCreatureAi extends PermanentAi {
         } else if (valuableBlocker && isOppDeclareAttackers && MyRandom.percentTrue(chanceToAddBlocker)) {
             // Might serve as a valuable blocker in a combat where we are behind on untapped blockers
             return true;
-        } else if (hasETBTrigger && canCastAtOppTurn && FlashTiming.waits(ai, card)) {
-            return FlashTiming.isMoment(ai, card);
         } else if (hasETBTrigger && MyRandom.percentTrue(chanceToCastForETB)) {
             // Instant speed is good when a card has an ETB trigger, but prolly don't cast in own turn before Main 1 not
             // to mana lock the AI or lose the chance to consider other options. Try to utilize it as a response to stack

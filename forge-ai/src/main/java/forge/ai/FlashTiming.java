@@ -29,7 +29,7 @@ public final class FlashTiming {
 
     /** Whether the creature belongs to the opponent's turn. Then {@link #isMoment} says when in it. */
     public static boolean waits(final Player ai, final Card card) {
-        return AiController.fixesCastVetoes(ai) && !card.hasKeyword("Haste") && (countersASpell(card) != null || isQuiet(card));
+        return AiController.fixesCastVetoes(ai) && !card.hasKeyword("Haste") && !card.hasSVar("PlayMain1") && (countersASpell(card) != null || isQuiet(card));
     }
 
     public static boolean isMoment(final Player ai, final Card card) {
