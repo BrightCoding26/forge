@@ -3743,6 +3743,11 @@ public class ComputerUtil {
     public static CardCollection filterAITgts(SpellAbility sa, Player ai, CardCollection targetables, boolean alwaysStrict) {
         // TODO support players
         final Card source = sa.getHostCard();
+        if (source != null && alwaysStrict && sa.usesTargeting() && "Targeted".equals(sa.getParam("ConditionDefined")) && sa.hasParam("ConditionPresent")
+                && !sa.hasParam("ConditionCompare") && AiController.fixesCastVetoes(ai)) {
+            // "destroy target creature if no other creature has greater power": on any other target it does nothing
+            targetables = CardLists.getValidCards(targetables, sa.getParam("ConditionPresent").split(","), sa.getActivatingPlayer(), source, sa);
+        }
         if (source == null || !sa.hasParam("AITgts")) {
             return targetables;
         }

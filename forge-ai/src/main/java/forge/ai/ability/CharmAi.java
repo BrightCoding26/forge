@@ -42,6 +42,10 @@ public class CharmAi extends SpellAbilityAi {
             min = sa.hasParam("MinCharmNum") ? AbilityUtils.calculateAmount(source, sa.getParam("MinCharmNum"), sa) : num;
         }
 
+        if (sa.isSpell() && source.isInstant() && AiController.fixesCastVetoes(ai) && waitsForASpell(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
+        }
+
         boolean timingRight = sa.isTrigger(); //is there a reason to play the charm now?
         boolean choiceForOpp = !ai.equals(sa.getActivatingPlayer());
 
@@ -163,6 +167,19 @@ public class CharmAi extends SpellAbilityAi {
             chosen.add(sweep);
         }
         return chosen;
+    }
+
+    /**
+     * Cryptic Command, Three Steps Ahead, Sublime Epiphany, Archmage's Charm: an instant with "counter target spell" among its
+     * modes is not for the AI's own main phase. What it can do there it can do at the end of the opponent's turn as well, when
+     * there was nothing to counter.
+     */
+    private static boolean waitsForASpell(final Player ai, final SpellAbility sa) {
+        final forge.game.phase.PhaseHandler ph = ai.getGame().getPhaseHandler();
+        return ai.getGame().getStack().isEmpty() && (ph.isPlayerTurn(ai) || !ph.getPhase().isAfter(forge.game.phase.PhaseType.COMBAT_DECLARE_ATTACKERS))
+                && !ph.is(forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS) && ai.getCardsIn(forge.game.zone.ZoneType.Hand).size() <= ai.getMaxHandSize()
+                && sa.getAdditionalAbilityList("Choices").stream().anyMatch(m -> m.getApi() == ApiType.Counter && "Spell".equals(m.getParam("TargetType"))
+                        && "Card".equals(m.getParam("ValidTgts")));
     }
 
     /** The modes the AI would play now, the one worth most in front; the others stay behind them in the order they had. */
