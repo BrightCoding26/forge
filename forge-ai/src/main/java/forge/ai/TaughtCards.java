@@ -56,6 +56,10 @@ public final class TaughtCards {
         if (ExtraCombat.gives(sa)) {
             return ExtraCombat.judge(ai, sa);
         }
+        final AiAbilityDecision rescue = Rescue.judge(ai, sa);
+        if (rescue != null) {
+            return rescue;
+        }
         if (sa.isActivatedAbility()) {
             return finishes(ai, sa) ? yes() : ability(ai, sa);
         }

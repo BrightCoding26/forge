@@ -1,0 +1,234 @@
+package forge.ai;
+
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+
+import forge.ai.ability.ProtectAi;
+import forge.game.GameObject;
+import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
+import forge.game.card.Card;
+import forge.game.card.CardCollection;
+import forge.game.card.CounterEnumType;
+import forge.game.cost.CostPayLife;
+import forge.game.cost.CostSacrifice;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
+import forge.game.trigger.WrappedAbility;
+import forge.game.zone.ZoneType;
+
+/**
+ * Saves a permanent from the spell or ability on top of the stack, with whatever part of a card does it. The AI looked at the
+ * first part only: Snakeskin Veil was "a +1/+1 counter" to it, so it let Murder take its best creature with the Veil in hand
+ * and then gave the counter to another creature at the end of the turn. The same for Slip Out the Back, Gaea's Gift, Take Up
+ * the Shield. Null means "no opinion", and nothing here may draw from the RNG.
+ */
+final class Rescue {
+    private enum Shield { UNTARGETABLE, INDESTRUCTIBLE, GONE }
+
+    /** A creature worth less than this (a token, a 1/1) is not worth a card. A 2/2 for two mana is at about 135. */
+    private static final int WORTH_A_CARD = 130;
+
+    private Rescue() {
+    }
+
+    static AiAbilityDecision judge(final Player ai, final SpellAbility sa) {
+        if (sa.isPwAbility() || sa.isCurse() || !shields(sa)) {
+            return null;
+        }
+        if (ai.getGame().getStack().isEmpty()) {
+            return isOnlyACounter(sa) && !ai.getGame().getPhaseHandler().inCombat() && ai.getCardsIn(ZoneType.Hand).size() < ai.getMaxHandSize()
+                    ? TaughtCards.no(AiPlayDecision.AnotherTime) : null; // it is worth more than its counter: it waits for a spell or a fight
+        }
+        final SpellAbility first = ai.getGame().getStack().peekAbility();
+        final SpellAbility top = first != null && first.isWrapper() ? ((WrappedAbility) first).getWrappedAbility() : first;
+        if (top == null || top.getActivatingPlayer() == null || !top.getActivatingPlayer().isOpponentOf(ai) || costsTooMuch(ai, sa)) {
+            return null;
+        }
+        final CardCollection lost = lost(ai, top);
+        lost.removeIf(c -> !sa.isActivatedAbility() && !c.isCommander() && Trade.value(c) < WORTH_A_CARD);
+        if (lost.isEmpty()) {
+            return null;
+        }
+        lost.sort(Comparator.comparingInt((Card c) -> c.isCommander() ? -1000 : -Trade.value(c)).thenComparingInt(Card::getId));
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            final Set<Shield> has = shieldsOf(part, top);
+            if (has.isEmpty() || !part.metConditions()) {
+                continue;
+            }
+            final SpellAbility aimed = part.usesTargeting() ? part : aimOf(part);
+            for (final Card c : lost) {
+                if (stops(has, top, c) && (aimed != null ? aimAt(sa, aimed, c) : reaches(ai, sa, part, c))) {
+                    return TaughtCards.yes();
+                }
+            }
+        }
+        return null;
+    }
+
+    // -- what it can do ----------------------------------------------------------------------
+
+    private static boolean shields(final SpellAbility sa) {
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            if (part.getApi() == ApiType.Phases || part.getApi() == ApiType.Protection || !keywordShields(part).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Set<Shield> keywordShields(final SpellAbility part) {
+        final Set<Shield> out = EnumSet.noneOf(Shield.class);
+        if (part.getApi() != ApiType.Pump && part.getApi() != ApiType.PumpAll && part.getApi() != ApiType.Animate && part.getApi() != ApiType.AnimateAll) {
+            return out;
+        }
+        for (final String param : List.of("KW", "KWChoice", "Keywords")) {
+            for (final String keyword : part.getParamOrDefault(param, "").split(" & |,")) {
+                switch (keyword.trim()) {
+                case "Hexproof", "Shroud" -> out.add(Shield.UNTARGETABLE);
+                case "Indestructible" -> out.add(Shield.INDESTRUCTIBLE);
+                default -> { }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static Set<Shield> shieldsOf(final SpellAbility part, final SpellAbility top) {
+        if (part.getApi() == ApiType.Phases) {
+            return EnumSet.of(Shield.GONE);
+        }
+        if (part.getApi() == ApiType.Protection) {
+            return ProtectAi.toProtectFrom(top.getHostCard(), part) != null ? EnumSet.of(Shield.UNTARGETABLE) : EnumSet.noneOf(Shield.class);
+        }
+        return keywordShields(part);
+    }
+
+    /** Snakeskin Veil and its like: without the shield there is only a +1/+1 counter. */
+    private static boolean isOnlyACounter(final SpellAbility sa) {
+        return sa.isSpell() && sa.getApi() == ApiType.PutCounter && "P1P1".equals(sa.getParam("CounterType")) && sa.getHostCard().isInstant()
+                && "1".equals(sa.getParamOrDefault("CounterNum", "1")) && !sa.isKicked();
+    }
+
+    private static boolean costsTooMuch(final Player ai, final SpellAbility sa) {
+        final CostPayLife life = sa.getPayCosts().getCostPartByType(CostPayLife.class);
+        return sa.getPayCosts().hasSpecificCostType(CostSacrifice.class) || life != null && life.getAbilityAmount(sa) > ai.getLife() / 4;
+    }
+
+    // -- what is in danger -------------------------------------------------------------------
+
+    /** What the AI will have lost when the top of the stack has resolved. */
+    private static CardCollection lost(final Player ai, final SpellAbility top) {
+        final CardCollection out = new CardCollection();
+        for (final GameObject o : ComputerUtil.predictThreatenedObjects(ai, null, true)) {
+            if (o instanceof Card c && c.getController().equals(ai) && c.isInPlay() && !c.isLand()) {
+                out.add(c);
+            }
+        }
+        for (SpellAbility part = top; part != null; part = part.getSubAbility()) {
+            final boolean away = part.getApi() == ApiType.ChangeZone && ("Hand".equals(part.getParam("Destination")) || "Library".equals(part.getParam("Destination")));
+            final boolean shrinks = part.getApi() == ApiType.PutCounter && "M1M1".equals(part.getParam("CounterType"));
+            if (!away && !shrinks || !part.usesTargeting()) {
+                continue;
+            }
+            for (final Card c : part.getTargets().getTargetCards()) {
+                if (!c.getController().equals(ai) || !c.isInPlay() || !c.canBeTargetedBy(top) || out.contains(c)) {
+                    continue;
+                }
+                // a hand is not a graveyard: only what is dear to cast again, or does not come back
+                if (away ? c.isToken() || "Library".equals(part.getParam("Destination")) || c.getCMC() >= 4 || c.isEnchanted() || c.hasCounters()
+                        : c.isCreature() && c.canReceiveCounters(CounterEnumType.M1M1)
+                        && AbilityUtils.calculateAmount(top.getHostCard(), part.getParamOrDefault("CounterNum", "1"), part) >= c.getNetToughness()) {
+                    out.add(c);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean stops(final Set<Shield> has, final SpellAbility top, final Card c) {
+        if (has.contains(Shield.GONE)) {
+            return true;
+        }
+        boolean aimed = false;
+        boolean other = false; // something that indestructible does not help against
+        for (SpellAbility part = top; part != null; part = part.getSubAbility()) {
+            final boolean here = part.usesTargeting() && part.getTargets().contains(c);
+            aimed |= here;
+            if (here || !part.usesTargeting()) {
+                other |= part.getApi() == ApiType.ChangeZone || part.getApi() == ApiType.ChangeZoneAll || part.getApi() == ApiType.GainControl
+                        || part.getApi() == ApiType.Attach || part.getApi() == ApiType.PutCounter || part.getApi() == ApiType.PutCounterAll
+                        || (part.getApi() == ApiType.Pump || part.getApi() == ApiType.PumpAll) && part.hasParam("NumDef");
+            }
+        }
+        return has.contains(Shield.UNTARGETABLE) && aimed && !top.getHostCard().hasKeyword("CARDNAME can target permanents with hexproof as though they didn't have hexproof.")
+                || has.contains(Shield.INDESTRUCTIBLE) && !other;
+    }
+
+    // -- where it goes -----------------------------------------------------------------------
+
+    /** The part whose target this part is about ("Defined$ Targeted"), or null. */
+    private static SpellAbility aimOf(final SpellAbility part) {
+        final String defined = part.getParamOrDefault("Defined", part.getParent() != null && part.getApi() != ApiType.PumpAll && part.getApi() != ApiType.AnimateAll ? "" : "Self");
+        if (!defined.isEmpty() && !defined.startsWith("Targeted") && !defined.startsWith("ParentTarget")) {
+            return null;
+        }
+        for (SpellAbility p = part.getParent(); p != null; p = p.getParent()) {
+            if (p.usesTargeting()) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    private static boolean aimAt(final SpellAbility sa, final SpellAbility aimed, final Card c) {
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            if (part.usesTargeting()) {
+                if (part != aimed && part.getMinTargets() > 0) {
+                    return false;
+                }
+                part.resetTargets();
+            }
+        }
+        if (sa.costHasManaX()) {
+            sa.setXManaCostPaid(aimed.getParamOrDefault("TargetMax", "").contains("X") ? 1 : 0);
+        }
+        if (!aimed.canTarget(c)) {
+            return false;
+        }
+        aimed.getTargets().add(c);
+        return aimed.isTargetNumberValid();
+    }
+
+    private static boolean reaches(final Player ai, final SpellAbility sa, final SpellAbility part, final Card c) {
+        for (SpellAbility p = sa; p != null; p = p.getSubAbility()) {
+            if (p.usesTargeting()) {
+                return false;
+            }
+        }
+        if (part.getApi() == ApiType.PumpAll || part.getApi() == ApiType.AnimateAll) {
+            return c.isValid(part.getParamOrDefault("ValidCards", "").split(","), ai, sa.getHostCard(), part);
+        }
+        return AbilityUtils.getDefinedCards(sa.getHostCard(), part.getParamOrDefault("Defined", "Self"), part).contains(c);
+    }
+
+    /** For "gains your choice of": what saves the card from the top of the stack or from this fight, or null. */
+    static String keywordFor(final Player ai, final List<String> options, final Card c) {
+        if (c == null || !c.getController().equals(ai) || ai.getGame().getStack().isEmpty() && !ai.getGame().getPhaseHandler().is(PhaseType.COMBAT_DECLARE_BLOCKERS)) {
+            return null;
+        }
+        final List<GameObject> threatened = ComputerUtil.predictThreatenedObjects(ai, null, false);
+        if (!threatened.contains(c)) {
+            return null;
+        }
+        for (final String option : List.of("Hexproof", "Shroud", "Indestructible")) {
+            if (options.contains(option)) {
+                return option;
+            }
+        }
+        return null;
+    }
+}

@@ -1395,6 +1395,9 @@ public class PlayerControllerAi extends PlayerController {
         if (options.size() <= 1) {
             return Iterables.getFirst(options, null);
         }
+        if (AiController.fixesCastVetoes(player) && Rescue.keywordFor(player, options, tgtCard) != null) {
+            return Rescue.keywordFor(player, options, tgtCard);
+        }
         List<String> possible = Lists.newArrayList();
         CardCollection oppUntappedCreatures = CardLists.filter(player.getOpponents().getCreaturesInPlay(), CardPredicates.UNTAPPED);
         if (tgtCard != null) {
