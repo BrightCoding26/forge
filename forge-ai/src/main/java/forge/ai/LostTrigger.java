@@ -4,6 +4,7 @@ import java.util.List;
 import forge.game.phase.PhaseHandler;
 import forge.game.zone.ZoneType;
 import forge.game.card.CardLists;
+import forge.game.card.CardUtil;
 import forge.game.trigger.TriggerType;
 import forge.ai.simulation.LegalityGuard;
 import forge.game.keyword.Keyword;
@@ -383,12 +384,25 @@ public final class LostTrigger {
             if (sa == null) {
                 continue;
             }
+            if (returnsSomethingGood(card.getController(), sa)) {
+                worth += 2; // The Eldest Reborn: the third chapter brings back the best creature of both graveyards
+                continue;
+            }
+            worth += sa.getApi() == ApiType.Discard && sa.getParamOrDefault("Defined", "").matches("(Player\\.)?Opponent") ? 1 : 0;
             worth += sa.getApi() == ApiType.Token && sa.getParamOrDefault("TokenOwner", "You").equals("You")
                     || sa.getApi() == ApiType.ChangeZone && "Battlefield".equals(sa.getParam("Origin")) && !sa.usesTargeting() ? 2 // it comes back as a creature
                     : sa.getApi() == ApiType.Draw || sa.getApi() == ApiType.ChangeZone && "Library".equals(sa.getParam("Origin"))
                     && !sa.getParamOrDefault("Destination", "").equals("Library") || sa.getApi() == ApiType.DealDamage || sa.getApi() == ApiType.PutCounterAll ? 1 : 0;
         }
         return worth >= 2;
+    }
+
+    private static boolean returnsSomethingGood(final Player ai, final SpellAbility sa) {
+        if (sa.getApi() != ApiType.ChangeZone || !"Graveyard".equals(sa.getParam("Origin")) || !"Battlefield".equals(sa.getParam("Destination")) || !sa.usesTargeting()) {
+            return false;
+        }
+        sa.setActivatingPlayer(ai);
+        return CardUtil.getValidCardsToTarget(sa).anyMatch(c -> Trade.value(c) >= 150);
     }
 
     /** A creature is still a creature. An enchantment that only exiles something is nothing at all without a target. */
