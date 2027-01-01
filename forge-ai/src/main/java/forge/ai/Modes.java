@@ -45,7 +45,7 @@ public final class Modes {
         final int gain = first ? 45 : 15;
         switch (part.getApi()) {
         case Destroy:
-            return taken(ai, part, c -> c.hasKeyword(Keyword.INDESTRUCTIBLE) ? 0 : Trade.value(c));
+            return taken(ai, part, c -> c.hasKeyword(Keyword.INDESTRUCTIBLE) ? 0 : value(c));
         case GainControl:
             return taken(ai, part, c -> Trade.value(c) * 3 / 2);
         case Fight:
@@ -89,7 +89,7 @@ public final class Modes {
                         ai, part.getHostCard(), part));
                 int n = amount(part, "Amount", "1");
                 for (int i = own.size() - 1; i >= 0 && n > 0; i--, n--) { // the least of them
-                    sum += p.isOpponentOf(ai) ? Trade.value(own.get(i)) : -Trade.value(own.get(i));
+                    sum += p.isOpponentOf(ai) ? value(own.get(i)) : -value(own.get(i));
                 }
             }
             return sum;
@@ -161,6 +161,14 @@ public final class Modes {
         }
     }
 
+    /** What its loss costs a player; a Mind Stone is not much once there are lands enough. */
+    private static int value(final Card c) {
+        if (c.isCreature() || c.isLand() || c.isToken() || c.getManaAbilities().isEmpty() || c.getCMC() > 3) {
+            return Trade.value(c);
+        }
+        return CardLists.count(c.getController().getCardsIn(ZoneType.Battlefield), Card::isLand) <= 4 ? 150 : 90;
+    }
+
     private interface Worth {
         int of(Card c);
     }
@@ -191,11 +199,11 @@ public final class Modes {
                 sum += "Battlefield".equals(to) ? c.isCreature() ? Trade.value(c) : 70 + 40 * c.getCMC()
                         : "Hand".equals(to) ? 55 + 5 * c.getCMC() : theirs ? 12 : 0;
             } else if ("Hand".equals(to)) {
-                sum += !theirs ? CARD : c.isToken() ? Trade.value(c) : 25 + Trade.value(c) / 3;
+                sum += !theirs ? CARD : c.isToken() ? Trade.value(c) : 25 + value(c) / 3;
             } else if ("Exile".equals(to) && comesBack(part)) {
                 sum += theirs ? c.isToken() ? Trade.value(c) : 20 : 75; // the AI blinks its own to save it, or for what it does
             } else {
-                sum += theirs ? Trade.value(c) + 10 : -Trade.value(c);
+                sum += theirs ? value(c) + 10 : -value(c);
             }
         }
         return sum;
