@@ -156,8 +156,15 @@ public class TokenInfo {
         return makeOneToken(controller, controller.getGame().nextCardId());
     }
     public Card makeOneToken(final Player controller, int id) {
+        return makeOneToken(controller, id, null);
+    }
+    /** sVars: what the keywords of a token that is a copy of a card refer to (ETBReplacement, Chapter), null for none. */
+    public Card makeOneToken(final Player controller, int id, final Map<String, String> sVars) {
         final Game game = controller.getGame();
         final Card c = toCard(game, id);
+        if (sVars != null) {
+            c.setSVars(sVars);
+        }
 
         c.setOwner(controller);
         c.setGamePieceType(GamePieceType.TOKEN);

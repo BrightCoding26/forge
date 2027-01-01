@@ -195,7 +195,11 @@ public class GameCopier {
                         if (o instanceof SpellAbility) {
                             continue;
                         }
-                        c.addRemembered(find((GameObject) o));
+                        final GameObject copied = o instanceof Card ? lenient.map((GameObject) o) : find((GameObject) o);
+                        // a token that died, remembered as it was on the battlefield, still says it is there
+                        if (copied != null) {
+                            c.addRemembered(copied);
+                        }
                     } else {
                         System.err.println(c + " Remembered: " + o + "/" + o.getClass());
                         c.addRemembered(o);
@@ -467,7 +471,7 @@ public class GameCopier {
     private static final boolean USE_FROM_PAPER_CARD = true;
     private Card createCardCopy(Game newGame, Player newOwner, Card c, Player aiPlayer) {
         if (c.isToken() && !c.isImmutable()) {
-            Card result = new TokenInfo(c).makeOneToken(newOwner, c.getId());
+            Card result = new TokenInfo(c).makeOneToken(newOwner, c.getId(), c.getSVars());
             new CardCopyService(c).copyCopiableCharacteristics(result, null, null);
             // a token copy of a transforming (or otherwise multi-faced) permanent has its other faces too, and may be
             // showing one of them: without them it cannot be put back in the state it is in
