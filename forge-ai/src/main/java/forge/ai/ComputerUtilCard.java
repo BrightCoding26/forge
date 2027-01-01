@@ -1573,12 +1573,37 @@ public class ComputerUtilCard {
             threat += 0.5f * costTarget / opp.getLandsInPlay().size();   //set back opponent's mana
         }
 
+        if (AiController.fixesCastVetoes(ai) && !destination.equals(ZoneType.Hand) && isWorthRemovingWithSpareMana(ai, c)) {
+            return true;
+        }
+
         final float valueNow = Math.max(valueTempo, threat);
         if (valueNow < 0.2) { //hard floor to reduce ridiculous odds for instants over time
             return false;
         }
         final float chance = MyRandom.getRandom().nextFloat();
         return chance < valueNow;
+    }
+
+    /** About a 3/3, or something smaller with an ability that counts. */
+    private static final int WORTH_A_REMOVAL = 155;
+
+    /**
+     * What follows is a throw of dice, whose odds fall to a tenth in the second main phase. So the AI was hit by the same
+     * creature turn after turn with the spell and the mana for it in hand. In its second main phase the permanents have been
+     * cast and the mana left has no other use; in the opponent's turn an attacker is caught, or the end of the turn comes.
+     */
+    private static boolean isWorthRemovingWithSpareMana(final Player ai, final Card c) {
+        if (!c.isCreature() || !c.getController().isOpponentOf(ai)) {
+            return false;
+        }
+        final Game game = ai.getGame();
+        final PhaseHandler ph = game.getPhaseHandler();
+        final Combat combat = game.getCombat();
+        final boolean now = ph.isPlayerTurn(ai) ? ph.is(PhaseType.MAIN2)
+                : ph.is(PhaseType.END_OF_TURN) || ph.is(PhaseType.COMBAT_DECLARE_ATTACKERS) && combat != null && combat.isAttacking(c);
+        return now && (evaluateCreature(c) >= WORTH_A_REMOVAL
+                || ComputerUtilCombat.canAttackNextTurn(c) && 6 * ComputerUtilCombat.damageIfUnblocked(c, ai, combat, true) >= ai.getLife());
     }
 
     private static boolean landGrantingRemoval(final SpellAbility sa) {
