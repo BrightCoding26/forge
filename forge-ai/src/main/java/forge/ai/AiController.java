@@ -2097,6 +2097,9 @@ public class AiController {
             final Map<Card, GameEntity> committed = commitAttackers(attacker, combat);
             refineAttackWithFlatMonteCarlo(attacker, combat);
             restoreCommittedAttackers(combat, committed);
+            if (fixCastVetoes) {
+                ManaAtHome.keep(attacker, combat, turnedDownInMain2);
+            }
         } catch (AITimeoutTracker.Expired e) {
             // out of time: attack with what was decided so far; the validity check below repairs an illegal declaration
         } finally {

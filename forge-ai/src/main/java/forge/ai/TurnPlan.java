@@ -46,6 +46,20 @@ final class TurnPlan {
      * play now; turnedDown: the cards it would rather keep, see {@link #remember}.
      */
     static boolean mustWait(final Player ai, final SpellAbility sa, final List<SpellAbility> all, final Set<Integer> turnedDown) {
+        // the land it is to wake up is set aside for that by now, but what is in hand may be paid for with it
+        final Card land = wakesALand(sa) && sa.usesTargeting() ? sa.getTargetCard() : null;
+        final boolean held = land != null && AiCardMemory.isRememberedCard(ai, land, AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_MAIN2);
+        if (held) {
+            AiCardMemory.forgetCard(ai, land, AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_MAIN2);
+        }
+        final boolean waits = isWorthWaitingFor(ai, sa, all, turnedDown);
+        if (held && !waits) {
+            AiCardMemory.rememberCard(ai, land, AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_MAIN2);
+        }
+        return waits;
+    }
+
+    private static boolean isWorthWaitingFor(final Player ai, final SpellAbility sa, final List<SpellAbility> all, final Set<Integer> turnedDown) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         final PhaseType now = ph.getPhase();
         if (!ph.isPlayerTurn(ai) || !ai.getGame().getStack().isEmpty() || sa.isPwAbility() || LastCards.landPaysForItself(ai, sa)) {
@@ -179,7 +193,7 @@ final class TurnPlan {
     }
 
     /** The most of this mana that a choice of these spells can use. */
-    private static int mostMana(final Player ai, final List<SpellAbility> spells, final int mana) {
+    static int mostMana(final Player ai, final List<SpellAbility> spells, final int mana) {
         final boolean[] sums = new boolean[Math.max(0, mana) + 1];
         sums[0] = true;
         for (final SpellAbility spell : spells) {
