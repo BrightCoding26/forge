@@ -189,6 +189,8 @@ public final class SpellPlans {
             return winnowing(ai);
         case "Extinction Event":
             return Math.max(byParity(ai, true), byParity(ai, false));
+        case "Mutinous Massacre": // and the creatures that are left attack for the AI
+            return Math.max(byParity(ai, true), byParity(ai, false)) + 80;
         case "Widespread Brutality":
             return widespreadBrutality(ai);
         case "No Witnesses":
@@ -224,7 +226,7 @@ public final class SpellPlans {
 
     /** Extinction Event: exile every creature with an odd or an even mana value. */
     public static boolean choosesParityOfCreatures(final SpellAbility sa) {
-        return sa.getHostCard() != null && sa.getHostCard().getName().equals("Extinction Event");
+        return sa.getHostCard() != null && (sa.getHostCard().getName().equals("Extinction Event") || sa.getHostCard().getName().equals("Mutinous Massacre"));
     }
 
     public static boolean oddHitsMore(final Player ai) {

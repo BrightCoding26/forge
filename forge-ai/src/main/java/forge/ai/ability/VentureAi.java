@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.ai.AiController;
 import com.google.common.collect.Lists;
 import forge.ai.AiAbilityDecision;
 import forge.ai.AiPlayDecision;
@@ -40,7 +41,9 @@ public class VentureAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player aiPlayer, SpellAbility sa, boolean mandatory) {
-        if (mandatory) {
+        if (mandatory || AiController.fixesCastVetoes(aiPlayer)) {
+            // Nadaar: asked about before the cast, the trigger still has the mana cost of the card, and "venture at the end of
+            // the opponent's turn" refused every creature that ventures on entering
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         AiAbilityDecision decision = canPlay(aiPlayer, sa);

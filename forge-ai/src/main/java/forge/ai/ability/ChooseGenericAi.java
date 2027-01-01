@@ -101,6 +101,10 @@ public class ChooseGenericAi extends SpellAbilityAi {
                 }
             }
         }
+        if (!sa.hasParam("AILogic") && !sa.usesTargeting() && AiController.fixesCastVetoes(aiPlayer) && !sa.getAdditionalAbilityList("Choices").isEmpty()
+                && sa.getAdditionalAbilityList("Choices").stream().allMatch(c -> c.getApi() == ApiType.Clone && c.hasParam("SetPower") && "Self".equals(c.getParam("Defined")))) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay); // Corrupted Shapeshifter: a 3/3 flyer, a 2/5 or a 0/12, and the first is taken
+        }
         if (EnteringChoice.isOne(sa) && AiController.fixesCastVetoes(aiPlayer)) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay); // Frostcliff Siege: either choice is good to have
         }

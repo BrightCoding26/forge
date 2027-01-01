@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.List;
 
 public class ManaAi extends SpellAbilityAi {
+    private static final ThreadLocal<Boolean> ASKING = ThreadLocal.withInitial(() -> false);
 
     /*
      * (non-Javadoc)
@@ -90,6 +91,16 @@ public class ManaAi extends SpellAbilityAi {
     protected AiAbilityDecision checkApiLogic(Player ai, SpellAbility sa) {
         if (sa.hasParam("AILogic")) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay); // handled elsewhere, does not meet the standard requirements
+        }
+
+        if (sa.isSpell() && !ASKING.get() && AiController.fixesCastVetoes(ai)) {
+            // Irencrag Feat, Burnt Offering: a ritual whose script says nothing about it. One ritual does not ask about the next
+            ASKING.set(true);
+            try {
+                return doManaRitualLogic(ai, sa, false) ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+            } finally {
+                ASKING.set(false);
+            }
         }
 
         // TODO check if it would be worth it to keep mana open for opponents turn anyway

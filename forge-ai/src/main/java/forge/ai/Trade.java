@@ -68,7 +68,7 @@ final class Trade {
             final Card ammo = flung(ai, sa);
             return ammo != null && candidates.contains(ammo) ? ammo : null;
         }
-        final int most = Math.max(Math.max(SMALL, LooseEnds.extraPrice(sa)), sa.usesTargeting() && LegalityGuard.isHostile(sa) ? bestTarget(ai, sa) - 60
+        final int most = Math.max(Math.max(SMALL, Math.max(LooseEnds.extraPrice(sa), OddJobs.extraPrice(ai, sa))), sa.usesTargeting() && LegalityGuard.isHostile(sa) ? bestTarget(ai, sa) - 60
                 : sa.getHostCard().isCreature() ? ComputerUtilCard.evaluateCreature(sa.getHostCard()) - 120 : 0); // Vile Mutilator
         final CardCollection small = CardLists.filter(candidates, c -> !c.isLand() && !c.isCommander() && c != sa.getHostCard()
                 && (value(c) <= most || comesBack(c)));

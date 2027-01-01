@@ -23,6 +23,10 @@ public class ChooseTypeAi extends SpellAbilityAi {
     protected AiAbilityDecision canPlay(Player aiPlayer, SpellAbility sa) {
         String aiLogic = sa.getParamOrDefault("AILogic", "");
 
+        if (aiLogic.isEmpty() && OddJobs.choosesCreatureOrLand(sa) && AiController.fixesCastVetoes(aiPlayer)) {
+            return aiPlayer.getGame().getPhaseHandler().is(PhaseType.MAIN2, aiPlayer) || aiPlayer.getLandsInPlay().size() < 4 // Winding Way
+                    ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
+        }
         if (aiLogic.isEmpty()) {
             return new AiAbilityDecision(0, AiPlayDecision.MissingLogic);
         } else if ("MostProminentComputerControls".equals(aiLogic)) {

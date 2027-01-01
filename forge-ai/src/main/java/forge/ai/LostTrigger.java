@@ -1,5 +1,6 @@
 package forge.ai;
 
+import java.util.List;
 import forge.game.phase.PhaseHandler;
 import forge.game.zone.ZoneType;
 import forge.game.card.CardLists;
@@ -38,6 +39,9 @@ public final class LostTrigger {
         if (card.getName().equals("Lost in the Maze")) {
             return TempoPlans.mazeX(ai, cast) > 0; // X is not known yet when the trigger is asked about
         }
+        if (OddJobs.goodFirstChapter(ai, card) || OddJobs.sweepIsFine(ai, card, refused)) {
+            return !canWait(ai, card);
+        }
         if (helpsOnlyItself(ai, card, refused)) {
             return !canWait(ai, card) || card.isAura();
         }
@@ -53,6 +57,9 @@ public final class LostTrigger {
 
     /** Perennial Gravewarden: "it gets +1/+1"; Kraul Harpooner; Starlit Mantle: "enchanted creature gains hexproof", and nothing is enchanted yet. */
     private static boolean helpsOnlyItself(final Player ai, final Card card, final SpellAbility sa) {
+        if (card.isAura() && sa.getApi() == ApiType.AlterAttribute && "Enchanted".equals(sa.getParam("Defined"))) {
+            return restIsHarmless(ai, sa); // Convenient Target: "suspect enchanted creature"
+        }
         return !sa.usesTargeting() && (sa.getApi() == ApiType.Pump || sa.getApi() == ApiType.PutCounter) && helpsItsTarget(sa)
                 && (sa.getParamOrDefault("Defined", "Self").equals("Self") || card.isAura() && "Enchanted".equals(sa.getParam("Defined")))
                 && restIsHarmless(ai, sa);
@@ -187,6 +194,14 @@ public final class LostTrigger {
                 && sa.getParamOrDefault("Defined", "You").equals("You") && !sa.hasParam("DefinedPlayer")) {
             return restIsHarmless(ai, sa); // Yasharn: a search that finds nothing
         }
+        if (sa.getApi() == ApiType.ChangeZone && !sa.usesTargeting() && sa.getParamOrDefault("Origin", "").matches("Hand,Graveyard|Graveyard,Hand")
+                && "Battlefield".equals(sa.getParam("Destination")) && !sa.hasParam("DefinedPlayer")) {
+            return restIsHarmless(ai, sa); // Danitha, Benalia's Hope: "you may put an Aura or Equipment onto the battlefield"
+        }
+        if (sa.getApi() == ApiType.AnimateAll && !sa.usesTargeting() && !sa.hasParam("RemoveAllAbilities")
+                && sa.getParamOrDefault("ValidCards", "").matches("[^,]*YouCtrl[^,]*")) {
+            return restIsHarmless(ai, sa); // The Thanos-Copter: "each Vehicle you control becomes an artifact creature"
+        }
         if (sa.getApi() == ApiType.UntapAll && sa.getParamOrDefault("ValidCards", "").endsWith(".YouCtrl")) {
             return restIsHarmless(ai, sa); // Zacama: "untap all lands you control", and none was tapped yet when the AI looked
         }
@@ -200,7 +215,8 @@ public final class LostTrigger {
         }
         if (!sa.usesTargeting()) {
             // Captain's Tutelage: "enchanted creature gains first strike until end of turn", and nothing is enchanted yet
-            return sa.getApi() == ApiType.Pump && "Enchanted".equals(sa.getParam("Defined")) && helpsItsTarget(sa) && restIsHarmless(ai, sa);
+            return sa.getApi() == ApiType.Pump && sa.getParamOrDefault("Defined", "").matches("Enchanted|Valid Creature\\.YouCtrl[^,]*") // God-Eternal Rhonas
+                    && helpsItsTarget(sa) && restIsHarmless(ai, sa);
         }
         if (!sa.getTargetRestrictions().hasCandidates(sa)) {
             return sa.getMinTargets() > 0 || restIsHarmless(ai, sa); // without a target it leaves the stack
@@ -250,7 +266,7 @@ public final class LostTrigger {
             return false;
         }
         final String whom = sa.getParamOrDefault("ValidCards", "");
-        if (sa.getApi() == ApiType.PumpAll || sa.getApi() == ApiType.DamageAll || sa.getApi() == ApiType.DestroyAll || sa.getApi() == ApiType.TapAll) {
+        if (sa.getApi() == ApiType.PumpAll || sa.getApi() == ApiType.PutCounterAll || sa.getApi() == ApiType.DamageAll || sa.getApi() == ApiType.DestroyAll || sa.getApi() == ApiType.TapAll) {
             return whom.matches(".*(OppCtrl|YouDontCtrl).*") && !whom.contains("YouCtrl") && !whom.contains(",");
         }
         return (sa.getApi() == ApiType.LoseLife || sa.getApi() == ApiType.Discard || sa.getApi() == ApiType.Mill || sa.getApi() == ApiType.Sacrifice)
@@ -283,10 +299,14 @@ public final class LostTrigger {
     private static boolean goodWithoutIt(final Card card, final Trigger trigger) {
         final int cmc = card.getCMC();
         if (card.isCreature()) {
-            return card.getNetToughness() <= 0 || card.getNetPower() + card.getNetToughness() + (card.hasKeyword("Flying") ? 1 : 0) >= 2 * cmc - 1;
+            int extras = 0; // Danitha: a 4/4 with first strike, vigilance and lifelink
+            for (final Keyword k : List.of(Keyword.FIRST_STRIKE, Keyword.VIGILANCE, Keyword.LIFELINK, Keyword.TRAMPLE, Keyword.HASTE, Keyword.DEATHTOUCH)) {
+                extras += card.hasKeyword(k) ? 1 : 0;
+            }
+            return card.getNetToughness() <= 0 || card.getNetPower() + card.getNetToughness() + (card.hasKeyword("Flying") ? 1 : 0) + extras / 2 >= 2 * cmc - 1;
         }
         if (card.isSaga()) {
-            return trigger != null && trigger.ensureAbility() != null && (trigger.ensureAbility().usesTargeting() ? trigger.ensureAbility().getMinTargets() == 0
+            return trigger != null && trigger.ensureAbility() != null && (trigger.ensureAbility().usesTargeting() ? trigger.ensureAbility().getMinTargets() == 0 || helpsItsTarget(trigger.ensureAbility())
                     : hitsOnlyOpponents(trigger.ensureAbility())) && laterChaptersAreWorthIt(card, trigger);
         }
         if (card.isAura()) {
@@ -324,7 +344,8 @@ public final class LostTrigger {
 
     /** A creature is still a creature. An enchantment that only exiles something is nothing at all without a target. */
     private static boolean manaToSpare(final Player ai, final SpellAbility cast, final Card card) {
-        return card.isCreature() && ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai)
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        return card.isCreature() && (ph.is(PhaseType.MAIN2, ai) || card.hasKeyword(Keyword.FLASH) && ph.is(PhaseType.END_OF_TURN) && ai.equals(ph.getNextTurn()))
                 && ComputerUtilMana.getAvailableManaEstimate(ai) >= card.getCMC() + SPARE_MANA;
     }
 }

@@ -232,6 +232,10 @@ public class AiCostDecision extends CostDecisionMakerBase {
             // TODO Determine exile from same zone for AI
             return null;
         } else {
+            final Card ammunition = c == 1 && AiController.fixesCastVetoes(player) ? OddJobs.ammunition(player, ability) : null;
+            if (ammunition != null) {
+                return PaymentDecision.card(ammunition);
+            }
             CardCollectionView chosen = ComputerUtil.chooseExileFrom(player, cost, source, c, ability, isEffect());
             return null == chosen ? null : PaymentDecision.card(chosen);
         }

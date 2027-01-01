@@ -1435,7 +1435,7 @@ public class AttachAi extends SpellAbilityAi {
             final boolean bringsSomething = AiController.fixesCastVetoes(ai) && attachSource.isAura() && attachSource.getCMC() <= 2 && pow >= 1 && sa.isSpell()
                     && attachSource.getTriggers().stream().anyMatch(t -> t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
                             && "Card.Self".equals(t.getParam("ValidCard")) && t.ensureAbility() != null
-                            && (t.ensureAbility().getApi() == ApiType.Draw || t.ensureAbility().isCurse() && ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai)));
+                            && (t.ensureAbility().getApi() == ApiType.Draw || t.ensureAbility().getApi() == ApiType.AlterAttribute || t.ensureAbility().isCurse() && ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai)));
             prefList = CardLists.filter(prefList, c -> {
                 if (!keywords.isEmpty()) {
                     for (final String keyword : keywords) {

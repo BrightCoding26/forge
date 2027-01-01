@@ -48,7 +48,7 @@ public final class AbilityPlans {
     private static boolean betterCast(final Player ai, final SpellAbility sa) {
         final Card host = sa.getHostCard();
         final boolean myTurn = ai.getGame().getPhaseHandler().isPlayerTurn(ai);
-        if (!host.isCreature() || !(sa.isCycling() || Trade.isChannel(sa)) || !quiet(ai) || ai.getGame().getPhaseHandler().inCombat()
+        if (!host.isCreature() || !(sa.isCycling() || Trade.isChannel(sa)) || !myTurn && (!quiet(ai) || ai.getGame().getPhaseHandler().inCombat())
                 || ai.getCardsIn(ZoneType.Hand).size() > ai.getMaxHandSize() || host.getType().isLegendary() && ai.isCardInPlay(host.getName())) {
             return false;
         }

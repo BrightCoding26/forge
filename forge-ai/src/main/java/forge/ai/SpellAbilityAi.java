@@ -338,6 +338,9 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
             ab.resetTargets();
             decision = new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
+        if (!decision.willingToPlay() && OddJobs.mayComeToNothing(ab) && AiController.fixesCastVetoes(aiPlayer)) {
+            decision = new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
         if (!decision.willingToPlay()) {
             traceRefusal("sub-ability ", ab, decision);
             return decision;

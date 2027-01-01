@@ -134,7 +134,7 @@ public final class LooseEnds {
         case "Waterbender's Restoration":
             return watersRestoration(ai, sa);
         default:
-            return null;
+            return OddJobs.spell(ai, sa);
         }
     }
 
@@ -150,35 +150,35 @@ public final class LooseEnds {
     }
 
     /** After everything else this turn, or for an instant at the end of the opponent's turn, with mana that nothing in hand wants. */
-    private static boolean spareMoment(final Player ai, final SpellAbility sa) {
+    static boolean spareMoment(final Player ai, final SpellAbility sa) {
         final int mana = sa.getPayCosts().getTotalMana() == null ? 0 : sa.getPayCosts().getTotalMana().getCMC();
         return quiet(ai) && (ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai) || sa.getHostCard().isInstant() && endOfTheirTurn(ai))
                 && TaughtCards.manaIsSpare(ai, sa, mana);
     }
 
-    private static boolean dies(final Card c, final int damage, final Card source) {
+    static boolean dies(final Card c, final int damage, final Card source) {
         return c.isCreature() && damage > 0 && ComputerUtilCombat.getEnoughDamageToKill(c, damage, source, false) <= damage;
     }
 
-    private static CardCollection byValue(final Iterable<Card> cards) {
+    static CardCollection byValue(final Iterable<Card> cards) {
         final CardCollection out = new CardCollection(cards);
         out.sort(Comparator.comparingInt((Card c) -> -Trade.value(c)).thenComparingInt(Card::getId));
         return out;
     }
 
-    private static CardCollection theirs(final Player ai, final SpellAbility sa) {
+    static CardCollection theirs(final Player ai, final SpellAbility sa) {
         return byValue(CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.getController().isOpponentOf(ai)));
     }
 
-    private static CardCollection mine(final Player ai, final SpellAbility sa) {
+    static CardCollection mine(final Player ai, final SpellAbility sa) {
         return byValue(CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> c.getController().equals(ai)));
     }
 
-    private static int power(final Card c) {
+    static int power(final Card c) {
         return Math.max(0, c.getNetPower());
     }
 
-    private static boolean aim(final SpellAbility sa, final Card... targets) {
+    static boolean aim(final SpellAbility sa, final Card... targets) {
         sa.resetTargets();
         for (final Card c : targets) {
             if (!sa.canTarget(c)) {
@@ -191,7 +191,7 @@ public final class LooseEnds {
     }
 
     /** Both parts aimed, or neither. */
-    private static AiAbilityDecision aimBoth(final SpellAbility sa, final Card first, final SpellAbility sub, final Card second) {
+    static AiAbilityDecision aimBoth(final SpellAbility sa, final Card first, final SpellAbility sub, final Card second) {
         sub.resetTargets();
         if (first == null || second == null || !aim(sa, first) || !aim(sub, second)) {
             return no(AiPlayDecision.TargetingFailed);
@@ -199,18 +199,18 @@ public final class LooseEnds {
         return yes();
     }
 
-    private static boolean canAttackNow(final Card c) {
+    static boolean canAttackNow(final Card c) {
         return !c.isTapped() && !c.isSick() && power(c) > 0 && !c.hasKeyword(Keyword.DEFENDER);
     }
 
-    private static CardCollection sacrifices(final Player ai, final SpellAbility sa) {
+    static CardCollection sacrifices(final Player ai, final SpellAbility sa) {
         final CostSacrifice cost = sa.getPayCosts().getCostPartByType(CostSacrifice.class);
         return CardLists.filter(CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), cost.getType().split(";"), ai, sa.getHostCard(), sa),
                 c -> c.canBeSacrificedBy(sa, false));
     }
 
     /** What the opponents lose by it more than the AI does. */
-    private static int swing(final Player ai, final java.util.function.Predicate<Card> hit) {
+    static int swing(final Player ai, final java.util.function.Predicate<Card> hit) {
         int gain = 0;
         for (final Card c : ai.getGame().getCardsIn(ZoneType.Battlefield)) {
             if (hit.test(c)) {
@@ -220,7 +220,7 @@ public final class LooseEnds {
         return gain;
     }
 
-    private static boolean isRemovalTime(final Player ai, final SpellAbility sa, final Card foe) {
+    static boolean isRemovalTime(final Player ai, final SpellAbility sa, final Card foe) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         final boolean attacks = ph.inCombat() && ph.getCombat().isAttacking(foe);
         return quiet(ai) && (ownMain(ai) || sa.getHostCard().isInstant() && (attacks || endOfTheirTurn(ai)));
@@ -444,7 +444,7 @@ public final class LooseEnds {
         return no(AiPlayDecision.TargetingFailed);
     }
 
-    private static AiAbilityDecision removal(final Player ai, final SpellAbility sa, final java.util.function.Predicate<Card> dies) {
+    static AiAbilityDecision removal(final Player ai, final SpellAbility sa, final java.util.function.Predicate<Card> dies) {
         sa.resetTargets();
         final CardCollection foes = CardLists.filter(theirs(ai, sa), dies::test);
         if (foes.isEmpty() || Trade.value(foes.getFirst()) < WORTH_A_CARD) {

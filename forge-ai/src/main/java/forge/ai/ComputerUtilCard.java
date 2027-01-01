@@ -2430,6 +2430,12 @@ public class ComputerUtilCard {
                 }
             }
 
+            if (sa != null && needsToPlay.matches("[XYZ] (GE|GT|LE|LT|EQ|NE)\\w+") && AiController.fixesCastVetoes(sa.getActivatingPlayer())) {
+                // Ambitious Dragonborn: "NeedsToPlay:X GE1" is a number to compare, not a kind of permanent
+                return Expressions.compare(AbilityUtils.calculateAmount(card, needsToPlay.substring(0, 1), sa), needsToPlay.substring(2),
+                        AbilityUtils.calculateAmount(card, needsToPlay.substring(4), sa)) ? AiPlayDecision.WillPlay : AiPlayDecision.NeedsToPlayCriteriaNotMet;
+            }
+
             CardCollectionView list = game.getCardsIn(ZoneType.Battlefield);
 
             list = CardLists.getValidCards(list, needsToPlay, card.getController(), card, sa);

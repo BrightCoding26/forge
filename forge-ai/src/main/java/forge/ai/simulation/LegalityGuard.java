@@ -1,5 +1,6 @@
 package forge.ai.simulation;
 
+import forge.ai.AiController;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -240,6 +241,14 @@ public final class LegalityGuard {
             final TargetRestrictions tr = ability.getTargetRestrictions();
             if (tr == null) {
                 continue;
+            }
+            if (ability.getApi() == ApiType.Counter && AiController.fixesCastVetoes(ai)) {
+                // Voracious Greatshark: "counter target artifact or creature spell". The spell is on the stack, and only permanents were looked at
+                final SpellAbility top = ai.getGame().getStack().isEmpty() ? null : ai.getGame().getStack().peekAbility();
+                if (top != null && top.isSpell() && ai.isOpponentOf(top.getActivatingPlayer()) && ability.canTargetSpellAbility(top)) {
+                    continue;
+                }
+                return true;
             }
             final List<GameEntity> candidates = tr.getAllCandidates(ability);
             if (candidates.isEmpty()) {

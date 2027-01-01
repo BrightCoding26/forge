@@ -3010,7 +3010,9 @@ public class ComputerUtil {
             // TODO
             // computer will need to choose a type based on whether it needs a creature or land,
             // otherwise, lib search for most common type left then, reveal chosenType to Human
-            if ("Turnabout".equals(logic)) {
+            if (logic == null && OddJobs.choosesCreatureOrLand(sa) && AiController.fixesCastVetoes(ai)) {
+                chosen = OddJobs.wantsLands(ai) ? "Land" : "Creature";
+            } else if ("Turnabout".equals(logic)) {
                 // the lands are what a mana loop untaps
                 chosen = validTypes.contains("Land") ? "Land" : "";
             } else if (game.getPhaseHandler().is(PhaseType.UNTAP) && logic == null) { // Storage Matrix

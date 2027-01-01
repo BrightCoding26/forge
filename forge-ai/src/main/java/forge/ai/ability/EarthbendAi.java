@@ -49,6 +49,29 @@ public class EarthbendAi extends SpellAbilityAi {
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
     }
 
+    /** Cracked Earth Technique: "earthbend 3, then earthbend 3". The second part had no rule and was refused; it takes another land. */
+    @Override
+    public AiAbilityDecision chkDrawback(final Player aiPlayer, final SpellAbility sa) {
+        if (!AiController.fixesCastVetoes(aiPlayer)) {
+            return super.chkDrawback(aiPlayer, sa);
+        }
+        final CardCollection used = new CardCollection();
+        for (SpellAbility up = sa.getParent(); up != null; up = up.getParent()) {
+            if (up.usesTargeting()) {
+                used.addAll(up.getTargets().getTargetCards());
+            }
+        }
+        final CardCollection lands = CardLists.filter(aiPlayer.getLandsInPlay(), sa::canTarget);
+        final CardCollection others = CardLists.filter(lands, c -> !used.contains(c) && !c.isCreature());
+        final Card land = ComputerUtilCard.getBestLandToAnimate(others.isEmpty() ? lands : others);
+        if (land == null) {
+            return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+        }
+        sa.resetTargets();
+        sa.getTargets().add(land);
+        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player aiPlayer, SpellAbility sa, boolean mandatory) {
         AiAbilityDecision decision = canPlay(aiPlayer, sa);

@@ -223,7 +223,7 @@ public class PermanentCreatureAi extends PermanentAi {
                 return decision;
         }
 
-        if (ComputerUtilCard.wouldDieToStaticPT(card)) {
+        if (ComputerUtilCard.wouldDieToStaticPT(card) && !(OddJobs.countsItself(card) && AiController.fixesCastVetoes(ai))) {
             return new AiAbilityDecision(0, AiPlayDecision.WouldBecomeZeroToughnessCreature);
         }
 
