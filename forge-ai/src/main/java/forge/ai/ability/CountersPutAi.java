@@ -1166,7 +1166,7 @@ public class CountersPutAi extends CountersAi {
     @Override
     public int chooseNumber(Player player, SpellAbility sa, int min, int max, Map<String, Object> params) {
         if (sa.isKeyword(Keyword.READ_AHEAD)) {
-            return 1;
+            return AiController.fixesCastVetoes(player) ? Math.min(max, SagaPlans.startAt(player, sa.getHostCard())) : 1;
         }
         return max;
     }

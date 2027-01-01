@@ -562,7 +562,7 @@ public class AiController {
             }
         }
 
-        if (card.isSaga()) {
+        if (card.isSaga() && !(api == null && fixCastVetoes && card.hasKeyword(Keyword.READ_AHEAD) && SagaPlans.startAt(player, card) > 1)) {
             for (final Trigger tr : card.getTriggers()) {
                 if (!tr.isChapter()) {
                     continue;
