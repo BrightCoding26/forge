@@ -1060,7 +1060,7 @@ public class ComputerUtilCombat {
                 continue;
             }
 
-            power += AbilityUtils.calculateAmount(source, sa.getParam("NumAtt"), sa, true);
+            power += isDoubling(sa, "NumAtt") ? Doubling.amount(sa, "NumAtt", blocker) : AbilityUtils.calculateAmount(source, sa.getParam("NumAtt"), sa, true);
         }
         if (withoutAbilities) {
             return power;
@@ -1082,7 +1082,7 @@ public class ComputerUtilCombat {
                     continue;
                 }
 
-                pBonus = AbilityUtils.calculateAmount(ability.getHostCard(), ability.getParam("NumAtt"), ability);
+                pBonus = Doubling.amount(ability, "NumAtt", blocker);
             } else if (ability.getApi() == ApiType.PutCounter) {
                 if (!ability.hasParam("CounterType") || !ability.getParam("CounterType").equals("P1P1")) {
                     continue;
@@ -1186,7 +1186,7 @@ public class ComputerUtilCombat {
                     continue;
                 }
 
-                toughness += AbilityUtils.calculateAmount(source, sa.getParam("NumDef"), sa, true);
+                toughness += isDoubling(sa, "NumDef") ? Doubling.amount(sa, "NumDef", blocker) : AbilityUtils.calculateAmount(source, sa.getParam("NumDef"), sa, true);
             }
         }
         if (withoutAbilities) {
@@ -1210,7 +1210,7 @@ public class ComputerUtilCombat {
                     continue;
                 }
 
-                tBonus = AbilityUtils.calculateAmount(ability.getHostCard(), ability.getParam("NumDef"), ability);
+                tBonus = Doubling.amount(ability, "NumDef", blocker);
             } else if (ability.getApi() == ApiType.PutCounter) {
                 if (!ability.hasParam("CounterType") || !ability.getParam("CounterType").equals("P1P1")) {
                     continue;
@@ -1377,7 +1377,9 @@ public class ComputerUtilCombat {
             if (att.startsWith("+")) {
                 att = att.substring(1);
             }
-            if (att.matches("[0-9][0-9]?") || att.matches("-" + "[0-9][0-9]?")) {
+            if (isDoubling(sa, "NumAtt")) {
+                power += Doubling.amount(sa, "NumAtt", attacker);
+            } else if (att.matches("[0-9][0-9]?") || att.matches("-" + "[0-9][0-9]?")) {
                 power += Integer.parseInt(att);
             } else {
                 String bonus = AbilityUtils.getSVar(sa, att);
@@ -1419,7 +1421,7 @@ public class ComputerUtilCombat {
                 }
 
                 if (!ability.getPayCosts().hasTapCost()) {
-                    pBonus = AbilityUtils.calculateAmount(ability.getHostCard(), ability.getParam("NumAtt"), ability);
+                    pBonus = Doubling.amount(ability, "NumAtt", attacker);
                 }
             } else if (ability.getApi() == ApiType.PutCounter) {
                 if (!ability.hasParam("CounterType") || !ability.getParam("CounterType").equals("P1P1")) {
@@ -1581,7 +1583,9 @@ public class ComputerUtilCombat {
                 if (def.startsWith("+")) {
                     def = def.substring(1);
                 }
-                if (def.matches("[0-9][0-9]?") || def.matches("-" + "[0-9][0-9]?")) {
+                if (isDoubling(sa, "NumDef")) {
+                    toughness += Doubling.amount(sa, "NumDef", attacker);
+                } else if (def.matches("[0-9][0-9]?") || def.matches("-" + "[0-9][0-9]?")) {
                     toughness += Integer.parseInt(def);
                 } else {
                     String bonus = AbilityUtils.getSVar(sa, def);
@@ -1650,7 +1654,8 @@ public class ComputerUtilCombat {
                     continue;
                 }
 
-                tBonus = AbilityUtils.calculateAmount(ability.getHostCard(), ability.getParam("NumDef"), ability, true);
+                tBonus = isDoubling(ability, "NumDef") ? Doubling.amount(ability, "NumDef", attacker)
+                        : AbilityUtils.calculateAmount(ability.getHostCard(), ability.getParam("NumDef"), ability, true);
             } else if (ability.getApi() == ApiType.PutCounter) {
                 if (!ability.hasParam("CounterType") || !ability.getParam("CounterType").equals("P1P1")) {
                     continue;
@@ -2773,5 +2778,9 @@ public class ComputerUtilCombat {
             }
         }
         return false;
+    }
+
+    private static boolean isDoubling(final SpellAbility sa, final String param) {
+        return "Double".equals(sa.getParam(param)) || "Triple".equals(sa.getParam(param));
     }
 }

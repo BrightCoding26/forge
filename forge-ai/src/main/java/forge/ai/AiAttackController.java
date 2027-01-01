@@ -740,6 +740,9 @@ public class AiAttackController {
         if (value.startsWith("+")) {
             value = value.substring(1);
         }
+        if ("Double".equals(value) || "Triple".equals(value)) {
+            return Doubling.amount(sa, param, host);
+        }
         return AbilityUtils.calculateAmount(host, value, sa);
     }
 

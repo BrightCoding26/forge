@@ -310,7 +310,7 @@ public class PumpAi extends PumpAiBase {
                 defense = -defense;
             }
         } else {
-            defense = AbilityUtils.calculateAmount(sa.getHostCard(), numDefense, sa);
+            defense = Doubling.expected(ai, sa, "NumDef");
             if (numDefense.contains("X") && sa.getSVar("X").equals("Count$CardsInYourHand") && source.isInZone(ZoneType.Hand)) {
                 defense--; // the card will be spent casting the spell, so actual toughness is 1 less
             }
@@ -324,8 +324,7 @@ public class PumpAi extends PumpAiBase {
                 attack = root.getXManaCostPaid();
             }
         } else {
-            // TODO add Double
-            attack = AbilityUtils.calculateAmount(sa.getHostCard(), numAttack, sa);
+            attack = Doubling.expected(ai, sa, "NumAtt");
             if (numAttack.contains("X") && sa.getSVar("X").equals("Count$CardsInYourHand") && source.isInZone(ZoneType.Hand)) {
                 attack--; // the card will be spent casting the spell, so actual power is 1 less
             }
@@ -654,7 +653,7 @@ public class PumpAi extends PumpAiBase {
                 defense = root.getXManaCostPaid();
             }
         } else {
-            defense = AbilityUtils.calculateAmount(sa.getHostCard(), numDefense, sa);
+            defense = Doubling.expected(ai, sa, "NumDef");
         }
 
         int attack;
@@ -666,7 +665,7 @@ public class PumpAi extends PumpAiBase {
                 attack = root.getXManaCostPaid();
             }
         } else {
-            attack = AbilityUtils.calculateAmount(sa.getHostCard(), numAttack, sa);
+            attack = Doubling.expected(ai, sa, "NumAtt");
         }
 
         if (!sa.usesTargeting()) {
@@ -793,7 +792,7 @@ public class PumpAi extends PumpAiBase {
                 attack = root.getXManaCostPaid();
             }
         } else {
-            attack = AbilityUtils.calculateAmount(sa.getHostCard(), numAttack, sa);
+            attack = Doubling.expected(ai, sa, "NumAtt");
         }
 
         int defense;
@@ -804,7 +803,7 @@ public class PumpAi extends PumpAiBase {
                 defense = root.getXManaCostPaid();
             }
         } else {
-            defense = AbilityUtils.calculateAmount(sa.getHostCard(), numDefense, sa);
+            defense = Doubling.expected(ai, sa, "NumDef");
         }
 
         if (sa.usesTargeting()) {
