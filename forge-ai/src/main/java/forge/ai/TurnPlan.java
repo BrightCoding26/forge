@@ -197,13 +197,19 @@ final class TurnPlan {
 
     static int price(final Player ai, final SpellAbility sa) {
         final Cost cost = sa.getPayCosts();
-        if (cost == null || cost.getTotalMana() == null || cost.hasNoManaCost()) {
+        if (cost == null) {
             return 0;
         }
-        // a land, or a creature that taps for mana, makes none this turn when it taps for its other ability
-        return ComputerUtilMana.calculateManaCost(cost, sa, ai, true, 0, false).getConvertedManaCost()
-                + (sa.isActivatedAbility() && cost.hasTapCost() && !sa.getHostCard().getManaAbilities().isEmpty() && !sa.getHostCard().isTapped() ? 1 : 0)
-                + (wakesALand(sa) ? 1 : 0);
+        final int land = wakesALand(sa) ? 1 : 0;
+        if (cost.getTotalMana() == null || cost.hasNoManaCost()) {
+            return land == 0 ? 0 : land + tapsForMana(sa);
+        }
+        return ComputerUtilMana.calculateManaCost(cost, sa, ai, true, 0, false).getConvertedManaCost() + land + tapsForMana(sa);
+    }
+
+    /** A land, or a creature that taps for mana, makes none this turn when it taps for its other ability. */
+    private static int tapsForMana(final SpellAbility sa) {
+        return sa.isActivatedAbility() && sa.getPayCosts().hasTapCost() && !sa.getHostCard().getManaAbilities().isEmpty() && !sa.getHostCard().isTapped() ? 1 : 0;
     }
 
     /**
